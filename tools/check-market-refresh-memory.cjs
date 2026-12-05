@@ -158,7 +158,7 @@ vm.runInContext(marketPricingSource, context);
     saleTimeFoodIds: { medicine: 1 }, isNonMarketSubmarineNode: () => false, AbortController,
     document: { querySelector: selector => selector === '#refresh-market' ? refreshButton : null },
     setTimeout: (callback, delay) => delay < 1000 ? setTimeout(callback, 0) : setTimeout(callback, delay),
-    clearTimeout, console, localStorage: { setItem(key) { if (key === 'ff14-material-state') saveCount++; } },
+    clearTimeout, console, localStorage: { setItem() {} }, saveMaterialState() { saveCount++; },
     npcCandidate: material => material === priced ? { price: 200 } : null, leveSourceRecord: () => null,
     recipeCandidatesFor: () => [], leveRecipeNode: () => null,
     money: value => String(value),

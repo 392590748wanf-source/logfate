@@ -325,4 +325,20 @@ element('#submarine-part-price').value = '999';
 element('#submarine-part-form').onsubmit({ preventDefault() {} });
 assert.equal(context.prices['submarine-price-1'], 457);
 context.localStorage.setItem = setter;
+
+const iconData = vm.createContext({ window: {} });
+for (const file of ['submarine-data.js', 'submarine-material-icons.js']) {
+  vm.runInContext(fs.readFileSync(require.resolve(`../${file}`), 'utf8'), iconData, { filename: file });
+}
+const { parts: iconParts, n: iconNames } = iconData.window.FF14_SUBMARINE_DATA;
+const iconPaths = iconData.window.FF14_SUBMARINE_MATERIAL_ICON_PATHS;
+const bundledPartIds = new Set(iconParts.map(part => String(part.id)));
+for (const [uid, name] of Object.entries(iconNames)) {
+  const icon = bundledPartIds.has(uid) ? `submarine-icons/${uid}.png` : iconPaths[uid];
+  assert(icon, `${name} (${uid}) 缺少本地图标`);
+  const png = fs.readFileSync(require.resolve(`../assets/${icon}`));
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${name} (${uid}) 的图标应为 PNG`);
+}
+const indexHtml = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+assert.match(indexHtml, /src="submarine-material-icons\.js"[\s\S]*src="fantasy\.js"/);
 console.log('Submarine ledger regression checks passed.');

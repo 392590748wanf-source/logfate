@@ -450,7 +450,6 @@ const timedMaterial = vm.runInContext('submarineTimedCraftQuote(200)', timedMate
 assert.equal(timedMaterial.material, 10, '潜艇半成品原料按配方产出量分摊');
 assert.ok(Math.abs(timedMaterial.labor - 400000 / 999 / 2) < 0.001, '潜艇简易制作人工按每小时 999 次和产出量分摊');
 
-const referenceElements = new Map();
 const referenceNodes = {
   '200': [{ y: 2, a: [10, 1, 9, 2] }],
   '201': [{ y: 1, a: [200, 2] }]
@@ -466,24 +465,19 @@ Object.assign(timedMaterialContext, {
   submarineSourceChoice: material => Number(material.uid) < 200 ? marketChoice : { key: 'craft', label: '自制配方', price: 250 },
   submarineCraftInputChoice: () => marketChoice,
   submarineTimeEnabled: () => submarineDetailTime,
-  craftSimulatorLink: () => '',
   materialName: uid => '材料 ' + uid,
   recommendationTag: choice => choice.label,
   itemLabelMarkup: (_, name) => name,
-  money: value => value.toFixed(2) + ' G',
-  document: { querySelector: id => {
-    if (!referenceElements.has(id)) referenceElements.set(id, { showModal() {} });
-    return referenceElements.get(id);
-  } }
+  money: value => value.toFixed(2) + ' G'
 });
 vm.runInContext(slice('  const retainedQuoteNote', '  const marketQuoteExplanation') +
   slice('  const submarineRawRecipe', '  function openLeveMaterialSourceDetail'), timedMaterialContext);
 const submarineReferenceMarkup = uid => {
-  vm.runInContext(`openSubmarineRecipeReference(${uid})`, timedMaterialContext);
-  return referenceElements.get('#recipe-reference-content').innerHTML;
+  return vm.runInContext(`submarineRecipeCostMarkup(${uid}, submarineRawRecipe(${uid}))`, timedMaterialContext);
 };
 const submarineDetail = submarineReferenceMarkup(200);
 assert.equal((submarineDetail.match(/<table /g) || []).length, 1, '直接素材和递归基础素材仅排列不同，合并到带制作成本的表');
+assert.match(submarineDetail, /data-submarine-material-detail="9"/, '可从制作成本继续查看原料详情');
 assert.match(submarineDetail, /单件材料费<\/th><th>15\.00 G/);
 assert.match(submarineDetail, /单件制作时间成本<\/th><th>200\.20 G/);
 assert.match(submarineDetail, /单件制作总成本<\/th><th>215\.20 G/);
@@ -492,6 +486,20 @@ purchaseChoice = { key: 'recorded-purchase', label: '采购均价', price: 30 };
 assert.match(submarineReferenceMarkup(200), /单件制作总成本<\/th><th>235\.20 G/, '采购优先表使用已有采购价并加人工');
 submarineDetailTime = false;
 assert.doesNotMatch(submarineReferenceMarkup(200), /单件制作时间成本/);
+Object.assign(timedMaterialContext, {
+  submarineCostSourceChoice: timedMaterialContext.submarineSourceChoice,
+  isExchangeChoice: () => false
+});
+vm.runInContext(slice('  const costTable = (rows, totalLabel, total, options = {})', '  const equipmentSourceShortLabel'), timedMaterialContext);
+const submarineLedgerMarkup = vm.runInContext(`costTable([
+  { uid: 200, name: '自制半成品', quantity: 1, cost: 250 },
+  { uid: 9, name: '市场原料', quantity: 1, cost: 10 },
+  { uid: 11, name: '缺价原料', quantity: 1, cost: 0, sourceChoice: { key: 'pending' } },
+  { uid: 'labor', name: '时间成本', quantity: 1, cost: 5, timeSurcharge: true }
+], '材料费', 265, { submarine: true })`, timedMaterialContext);
+for (const uid of [200, 9, 11]) assert.match(submarineLedgerMarkup, new RegExp(`data-submarine-material-detail="${uid}"`));
+assert.doesNotMatch(submarineLedgerMarkup, /data-submarine-material-detail="labor"/);
+
 const submarinePlan = { total: 100, missing: [], roots: [{ key: 'root' }], nodes: new Map([
   ['root', { batches: 1 }], ['semi', { batches: 3, node: { y: 2 } }]
 ]), basic: [{ uid: 9, quantity: 10 }] };
