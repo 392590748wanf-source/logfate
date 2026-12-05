@@ -126,7 +126,7 @@ window.addEventListener('load', async () => {
   if (!(Number(submarineTicketSettings.defaultUnitCost) > 0)) submarineTicketSettings.defaultUnitCost = 80;
   const timeCostStorageKey = 'ff14-sale-time-settings';
   const savedTimeCostSettings = JSON.parse(localStorage.getItem(timeCostStorageKey) || 'null') || {};
-  const timeCostDefaults = { enabled: false, hourlyRate: 0, equipmentScheme: 1, equipmentSchemes: { '770': 1, '750': 1 }, equipmentEnabled: true, submarineEnabled: true, craftScripEnabled: false, equipmentIntermediate: true, equipmentFinal: true, submarineIntermediate: true, submarineWorkshop: false, submarineWorkshopSeconds: 0 };
+  const timeCostDefaults = { enabled: false, hourlyRate: 0, equipmentScheme: 1, equipmentSchemes: { '770': 1, '750': 1 }, equipmentEnabled: true, submarineEnabled: true, craftScripEnabled: true, equipmentIntermediate: true, equipmentFinal: true, submarineIntermediate: true, submarineWorkshop: false, submarineWorkshopSeconds: 0 };
   const timeCostSettings = { ...timeCostDefaults, ...savedTimeCostSettings,
     equipmentSchemes: { ...timeCostDefaults.equipmentSchemes, ...(savedTimeCostSettings.equipmentSchemes || {}) } };
   if (!savedTimeCostSettings.equipmentSchemes) {
@@ -406,7 +406,6 @@ window.addEventListener('load', async () => {
     && material?.marketQualityMethod === EQUIPMENT_QUALITY_MARKET_METHOD
     ? Number(material.marketReferenceQuotes?.[quality]?.price || 0) : 0;
   const equipmentQualityMarketPrice = (material, quality) => marketReferencePrice(material, quality);
-  const marketQuoteMethodLabel = quote => quote?.method === 'p25' ? 'P25' : '均价';
   const marketQuoteQualityLabel = quality => ({ any: 'HQ／NQ 通用', hq: '仅 HQ', nq: '仅 NQ' })[quality] || '品质通用';
   const marketQuoteTime = (material, quality = 'any') => {
     const quotedAt = material?.marketReferenceQuotes?.[quality]?.quotedAt;
@@ -414,7 +413,7 @@ window.addEventListener('load', async () => {
   };
   const marketQuoteRetained = (material, quality = 'any') => marketReferencePrice(material, quality) > 0
     && (material.marketStatus !== 'listing-weighted' || material.marketQuoteMissing?.includes(quality));
-  const retainedQuoteNote = time => `沿用上次报价${time ? ` · ${time}` : ''}`;
+  const retainedQuoteNote = time => time ? `报价时间 ${time}` : '最近报价';
   const readAuxiliaryMarketQuotes = key => {
     try { return new Map(Object.entries(JSON.parse(localStorage.getItem(key) || '{}') || {})); }
     catch { return new Map(); }
@@ -430,7 +429,7 @@ window.addEventListener('load', async () => {
     if (!Number.isFinite(quote.count) || !Number.isFinite(quote.quantity) || !(quote.weightedPrice > 0)) {
       return `${retained}${marketQuoteQualityLabel(quality)} · 市场参考价 ${money(quote.price)}`;
     }
-    return `${retained}${marketQuoteQualityLabel(quality)} · ${quote.count} 条挂单 · 均价 ${money(quote.weightedPrice)}（取样 ${quote.quantity} 个${quote.sampleTarget === 50 ? '，最多前 50 条' : ''}）${quote.p25Price > 0 ? ` · P25 ${money(quote.p25Price)}` : ''} · 采用${marketQuoteMethodLabel(quote)}${quote.lowSample ? '（样本较少）' : ''}`;
+    return `${retained}${marketQuoteQualityLabel(quality)} · ${quote.count} 条挂单 · 取样 ${quote.quantity} 个 · 市场参考价 ${money(quote.price)}${quote.lowSample ? '（样本较少）' : ''}`;
   };
   const craftedUnitComparisonCost = inputUnitCost => {
     const value = Number(inputUnitCost || 0);
@@ -443,8 +442,7 @@ window.addEventListener('load', async () => {
     const quote = material?.marketReferenceQuotes?.any;
     const current = marketReferencePrice(material);
     if (current > 0) {
-      const notes = showMethod ? [quote.method === 'p25' ? 'P25' : '', quote.lowSample ? '样本少' : ''].filter(Boolean) : [];
-      if (marketQuoteRetained(material)) notes.push('沿用上次报价');
+      const notes = showMethod && quote.lowSample ? ['样本少'] : [];
       return money(marketComparisonCost(current)) + (notes.length ? `（${notes.join('·')}）` : '');
     }
     if (Number(material?.mp) > 0) {
@@ -458,7 +456,7 @@ window.addEventListener('load', async () => {
   const marketSaleReferenceLabel = material => {
     if (material?.marketExcluded) return material.marketExcludedReason === 'collectable' ? '不可交易' : '不查询市场价';
     const current = marketReferencePrice(material);
-    if (current > 0) return money(current) + (marketQuoteRetained(material) ? '（沿用上次报价）' : material.marketReferenceQuotes.any.method === 'p25' ? '（P25）' : '');
+    if (current > 0) return money(current);
     if (Number(material?.mp) > 0) {
       if (material.marketStatus === 'no-listings') return money(material.mp) + '（暂无在售，最近快照）';
       if (material.marketStatus === 'stale') return money(material.mp) + '（最近快照）';
@@ -476,14 +474,14 @@ window.addEventListener('load', async () => {
     }
     if (!(npcPrice > 0)) {
       const retained = marketQuoteRetained(material) ? retainedQuoteNote(marketQuoteTime(material)) : '';
-      return { key: 'direct-market', price: marketComparisonCost(rawMarketPrice), source: 'Universalis 中国区 HQ／NQ 挂单', retained, formula: `${marketQuoteExplanation(material)}；市场参考价 × 1.05（含税比较）` };
+      return { key: 'direct-market', price: marketComparisonCost(rawMarketPrice), source: 'Universalis 中国区 HQ／NQ 挂单', retained, formula: '市场参考价 × 1.05（含税）' };
     }
     const snapshot = material?.marketNpcSnapshots?.[marketNpcSnapshotKey(npcPrice)];
     if (snapshot?.status === 'not-required') {
       return {
         key: 'direct-market', price: marketComparisonCost(rawMarketPrice), source: 'Universalis 中国区 HQ／NQ 挂单',
         retained: marketQuoteRetained(material) ? retainedQuoteNote(marketQuoteTime(material)) : '',
-        formula: `${marketQuoteExplanation(material)}；${snapshot.reason || `中国区税后市场参考价 ${money(rawMarketPrice)} × 1.05 已不低于其他有效来源，无需库存判定`}`
+        formula: '市场参考价 × 1.05（含税）'
       };
     }
     const candidates = Object.entries(snapshot?.dataCenters || {})
@@ -496,13 +494,13 @@ window.addEventListener('load', async () => {
       return {
         key: 'direct-market', price: Number(selected.comparisonPrice), source: `Universalis ${selected.dataCenter}大区 HQ／NQ 挂单`, dataCenter: selected.dataCenter,
         eligibleQuantity: Number(selected.eligibleQuantity), rawPrice: Number(selected.rawPrice), retained,
-        formula: `${retained ? `${retained} · ` : ''}${selected.dataCenter}大区 HQ／NQ 通用 · 均价 ${money(selected.weightedPrice)}${selected.p25Price > 0 ? ` · P25 ${money(selected.p25Price)}` : ''} · ${selected.listingCount} 条低于 NPC 的挂单 · 采用${marketQuoteMethodLabel(selected)}${selected.lowSample ? '（样本较少）' : ''} ${money(selected.rawPrice)} × 1.05；合格库存 ${selected.eligibleQuantity} 个（任一单个大区达到 ${MARKET_NPC_STOCK_THRESHOLD} 个即可）`
+        formula: `参考价 × 1.05（含税） · 低价库存 ${selected.eligibleQuantity} 个`
       };
     }
     const failed = Object.values(snapshot?.dataCenters || {}).some(entry => entry?.status === 'error');
     return {
       key: 'direct-market', price: 0, referencePrice: marketComparisonCost(rawMarketPrice), unavailable: true, source: 'Universalis 市场挂单',
-      formula: failed ? `部分大区刷新失败，无法确认任一单个大区是否有 ${MARKET_NPC_STOCK_THRESHOLD} 个低价库存` : `市场合格库存不足（任一单个大区需 ${MARKET_NPC_STOCK_THRESHOLD} 个税后低于 NPC ${money(npcPrice)} 的 HQ／NQ 挂单）`
+      formula: failed ? '大区库存核验未完成' : `低价库存不足（单大区需 ${MARKET_NPC_STOCK_THRESHOLD} 个）`
     };
   };
   const sourceOptionPriceLabel = option => {
@@ -518,7 +516,7 @@ window.addEventListener('load', async () => {
         let label = '—';
         if (option.key === 'direct-market') {
           if (quote?.minimum > 0) {
-            label = `<button type="button" class="watch-price-detail" data-submarine-regional-price="${name}" aria-label="${name}最低挂单价 ${money(quote.minimum)}，查看挂单明细">${money(quote.minimum)}</button>${quote.status !== 'listing-weighted' ? '<br><small>沿用上次报价</small>' : ''}`;
+            label = `<button type="button" class="watch-price-detail" data-submarine-regional-price="${name}" aria-label="${name}最低挂单价 ${money(quote.minimum)}，查看挂单明细">${money(quote.minimum)}</button>`;
           }
           else if (quote?.status === 'loading') label = '查询中…';
           else label = '待补价';
@@ -543,7 +541,7 @@ window.addEventListener('load', async () => {
     if (!blocker) return options;
     market.price = Number(market.referencePrice);
     market.unavailable = false;
-    market.formula = `税后市场参考价 ${money(market.referencePrice)} 不低于${blocker.label} ${money(blocker.price)}，不会被推荐，无需任一单个大区 ${MARKET_NPC_STOCK_THRESHOLD} 个库存门槛`;
+    market.formula = `市场参考价 × 1.05（含税） · ${blocker.label}更低或同价`;
     return options;
   };
   const marketNpcPriceLabel = (material, npc) => {
@@ -551,7 +549,7 @@ window.addEventListener('load', async () => {
     const chinaReference = marketPriceLabel(material);
     if (!(Number(npc?.price) > 0)) return chinaReference;
     // 表格只保留一个可直接比较的金额：有合格大区则用实际可购价，否则用中国区税后参考价。
-    return candidate.dataCenter && Number(candidate.price) > 0 ? money(candidate.price) + (candidate.retained ? '（沿用上次报价）' : '') : chinaReference;
+    return candidate.dataCenter && Number(candidate.price) > 0 ? money(candidate.price) : chinaReference;
   };
   const chinaDate = value => {
     const parts = chinaDateFormatter.formatToParts(value instanceof Date ? value : new Date(value));
@@ -2015,7 +2013,23 @@ window.addEventListener('load', async () => {
   const submarineTimeEnabled = () => Boolean(timeCostSettings.enabled && timeCostSettings.submarineEnabled !== false);
   const timeCostGuideUrl = 'https://docs.qq.com/aio/DYXFnWWJadHF6bHdK?p=EbFnpeWB6Ja6MObAz5DqPw';
   // 770 售后宏的两套方案均为 36 秒；全垫只涉及配方中可制成 HQ 的裸麦粉。
-  const craftScripMacros = { orange: { 44232: { seconds: 36, hqIngredients: [36077] } } };
+  const craftScripMacros = { orange: { 44232: {
+    seconds: 36,
+    hqIngredients: [36077],
+    scripts: [`/ac "闲静" <wait.3>
+/ac "精密制作" <wait.3>
+/ac "改革" <wait.2>
+/ac "坯料加工" <wait.3>
+/ac "坯料加工" <wait.3>
+/ac "阔步" <wait.2>
+/ac "比尔格的祝福" <wait.3>
+/ac "巧夺天工" <wait.3>
+/ac "崇敬" <wait.2>
+/ac "坯料制作" <wait.3>
+/ac "坯料制作" <wait.3>
+/ac "坯料制作" <wait.3>
+/ac "坯料制作" <wait.3>`]
+  } } };
   const equipmentSchemeFor = grade => Number(timeCostSettings.equipmentSchemes?.[String(grade)] || timeCostSettings.equipmentScheme) === 2 ? 2 : 1;
   const timeSettingsSnapshot = () => JSON.parse(JSON.stringify(timeCostSettings));
   const foodPriceCandidates = (uid, quality = 'hq') => {
@@ -2320,22 +2334,32 @@ window.addEventListener('load', async () => {
       </main>
     </div>
     <div id="trade-market-popover" class="trade-market-popover" role="tooltip" hidden></div>
-    <dialog id="time-cost-dialog"><form id="time-cost-form" class="modal price-form" novalidate>
-      <div class="time-cost-dialog-heading"><h2>时间成本设置</h2><button type="button" class="btn secondary" data-craft-simulator="">制作模拟器</button></div>
-      <p class="sub">关闭时间成本仍会在出售时按当前材料价锁定成本；理符暂不计时间。</p>
-      <div class="time-cost-top-row"><span>启用时间成本</span><input id="time-cost-enabled" class="time-cost-switch" type="checkbox" role="switch" aria-label="启用时间成本"></div>
-      <div class="time-cost-hourly-row"><label for="time-cost-hourly">时薪（G／小时）</label><input id="time-cost-hourly" type="number" min="0" step="any" aria-describedby="time-cost-hourly-hint"><small id="time-cost-hourly-hint">输入后锁定；双击数值可重新编辑</small></div>
+    <dialog id="time-cost-dialog" aria-labelledby="time-cost-title" aria-describedby="time-cost-description"><form id="time-cost-form" class="modal price-form" novalidate>
+      <header class="time-cost-dialog-header">
+        <div class="time-cost-dialog-heading"><h2 id="time-cost-title">时间成本设置</h2><button type="button" class="btn secondary" data-craft-simulator="">制作模拟器</button></div>
+        <p id="time-cost-description" class="sub">关闭时间成本仍会在出售时按当前材料价锁定成本；理符暂不计时间。</p>
+      </header>
+      <div class="time-cost-dialog-body">
+      <div class="time-cost-general">
+        <div class="time-cost-top-row"><label for="time-cost-enabled">启用时间成本</label><input id="time-cost-enabled" class="time-cost-switch" type="checkbox" role="switch"></div>
+        <div class="time-cost-hourly-row"><label for="time-cost-hourly">时薪（G／小时）</label><input id="time-cost-hourly" type="number" min="0" step="any" aria-describedby="time-cost-hourly-hint"><small id="time-cost-hourly-hint">输入后锁定；双击数值可重新编辑</small></div>
+      </div>
       <section class="time-cost-section"><div class="time-cost-section-heading"><button type="button" class="time-cost-expand" data-time-section="equipment" aria-controls="time-cost-equipment-panel" aria-expanded="true">装备制作 <span aria-hidden="true">⌄</span></button><input id="time-cost-equipment-enabled" class="time-cost-switch" type="checkbox" role="switch" aria-label="启用装备制作时间成本"></div><div id="time-cost-equipment-panel" class="time-cost-panel"><div id="time-cost-equipment-schemes" class="time-cost-schemes"></div><div class="time-cost-options"><div class="time-cost-option"><span>制作半成品时间</span><input id="time-cost-equipment-intermediate" type="checkbox" aria-label="计算装备半成品时间"></div><div class="time-cost-option"><span>制作装备成品时间</span><input id="time-cost-equipment-final" type="checkbox" aria-label="计算装备成品时间"></div></div><div id="time-food-prices" class="time-cost-foods"></div></div></section>
       <section class="time-cost-section"><div class="time-cost-section-heading"><button type="button" class="time-cost-expand" data-time-section="submarine" aria-controls="time-cost-submarine-panel" aria-expanded="false">潜水艇制作 <span aria-hidden="true">⌄</span></button><input id="time-cost-submarine-enabled" class="time-cost-switch" type="checkbox" role="switch" aria-label="启用潜水艇制作时间成本"></div><div id="time-cost-submarine-panel" class="time-cost-panel" hidden><div class="time-cost-options"><div class="time-cost-option"><span>制作半成品时间（简易制作 999 次／小时）</span><input id="time-cost-submarine-intermediate" type="checkbox" aria-label="计算潜水艇半成品时间"></div><div class="time-cost-option"><span>工房交纳时间</span><input id="time-cost-submarine-workshop" type="checkbox" aria-label="计算潜水艇工房交纳时间"></div></div><label class="time-cost-workshop-row">每个部件交纳秒数 <input id="time-cost-submarine-workshop-seconds" type="number" min="0" step="any"></label></div></section>
       <section class="time-cost-section"><div class="time-cost-section-heading"><button type="button" class="time-cost-expand" data-time-section="leve" aria-controls="time-cost-leve-panel" aria-expanded="false">理符制作 <span aria-hidden="true">⌄</span></button><input class="time-cost-switch" type="checkbox" role="switch" aria-label="理符制作时间成本待定" disabled></div><div id="time-cost-leve-panel" class="time-cost-panel" hidden><p class="sub">待定。理符交易仍在保存时锁定当前材料成本。</p></div></section>
       <section class="time-cost-section">
         <div class="time-cost-section-heading"><button type="button" class="time-cost-expand" data-time-section="craft-scrip" aria-controls="time-cost-craft-scrip-panel" aria-expanded="false">工票制作 <span aria-hidden="true">⌄</span></button><input id="time-cost-craft-scrip-enabled" class="time-cost-switch" type="checkbox" role="switch" aria-label="启用工票制作时间成本"></div>
         <div id="time-cost-craft-scrip-panel" class="time-cost-panel" hidden>
-          <div class="time-cost-option"><span>巧手橙票 · 收藏用烤牛肉夹饼 · ${craftScripMacros.orange[44232].seconds} 秒／批</span><a class="btn secondary time-cost-guide" href="${timeCostGuideUrl}" target="_blank" rel="noopener noreferrer">查看攻略</a></div>
-          <p class="sub">夹饼攻略宏需 2 份 HQ 裸麦粉。进入工票材料页后，原料价格齐全的候选会按当前战职方案逐项后台求宏，达到最高档后计费。后台模拟按 NQ 原料、无食药计算。</p>
+          <div class="time-cost-scrip-row">
+            <div><strong>收藏用烤牛肉夹饼</strong><div class="meta">巧手橙票 · ${craftScripMacros.orange[44232].seconds} 秒／批</div></div>
+            <div class="time-cost-scrip-actions"><button type="button" id="time-cost-scrip-macro-toggle" class="btn secondary" aria-controls="time-cost-scrip-macro" aria-expanded="false">查看宏</button><a class="btn secondary time-cost-guide" href="${timeCostGuideUrl}" target="_blank" rel="noopener noreferrer">查看攻略</a></div>
+          </div>
+          <p class="sub">夹饼攻略宏需 2 份 HQ 裸麦粉，无需食药。进入工票材料页后，原料价格齐全的候选会按当前战职方案逐项后台求宏，达到最高档后计费。后台模拟按 NQ 原料、无食药计算。</p>
+          <pre id="time-cost-scrip-macro" hidden></pre>
         </div>
       </section>
-      <div class="modal-actions"><button type="button" class="btn secondary" data-close="time-cost-dialog">取消</button><button class="btn">保存设置</button></div>
+      </div>
+      <footer class="modal-actions time-cost-dialog-footer"><button type="button" class="btn secondary" data-close="time-cost-dialog">取消</button><button class="btn">保存设置</button></footer>
     </form></dialog>
     <dialog id="custom-sale"><form id="custom-sale-form" class="modal"><h2>自定义成交价销售</h2><label>套装 / 分项<select id="custom-row"></select></label><label>成交单价<input id="custom-price" type="number" min="0" step="any" required></label><button class="btn">保存销售</button></form></dialog>
     <dialog id="price-template-dialog"><form id="price-template-form" class="modal price-form"><h2 id="price-template-title">统一调整套装价格</h2><div class="sub">保存后会同步更新当前装备类型的所有职业组；之后仍可点击单行套装价进行单独覆盖。</div><label id="price-total-label">套装总价<input id="price-template-total" type="number" min="0" step="1"></label><label>防具价格<input id="price-template-armor" type="number" min="0" step="1"></label><label>首饰价格<input id="price-template-accessory" type="number" min="0" step="1"></label><label id="price-weapon-label">武器价格<input id="price-template-weapon" type="number" min="0" step="1"></label><div class="modal-actions"><button type="button" class="btn secondary" data-close="price-template-dialog">取消</button><button class="btn">保存统一价格</button></div></form></dialog>
@@ -3130,8 +3154,9 @@ window.addEventListener('load', async () => {
     state.watchPendingScopeRefresh = Boolean(state.watchRefreshing);
     state.watchError = '';
     watchSnapshots = {};
-    watchPersistSnapshots(); watchSave(); renderWatch();
-    if (!state.watchRefreshing) refreshWatchMarket(false);
+    watchPersistSettings();
+    renderWatch();
+    if (!state.watchRefreshing) return refreshWatchMarket(false);
   }
   const watchCategoryName = id => watchCategories().find(category => category.id === id)?.name || '其他';
   const watchMaterial = uid => data.m.find(material => String(material.uid) === String(uid));
@@ -3143,6 +3168,14 @@ window.addEventListener('load', async () => {
     .filter(([, item]) => state.watchCategory === 'overview' || item.categoryId === state.watchCategory)
     .sort(([leftUid, left], [rightUid, right]) => watchPriorityRank[left.priority] - watchPriorityRank[right.priority] || left.order - right.order || Number(leftUid) - Number(rightUid));
   const watchSave = () => { localStorage.setItem(watchStorageKey, JSON.stringify(watchSettings)); save(); };
+  const watchPersistSettings = () => {
+    try {
+      localStorage.setItem(watchStorageKey, JSON.stringify(watchSettings));
+      state.watchSettingsSaveError = false;
+    } catch {
+      state.watchSettingsSaveError = true;
+    }
+  };
   const updateWatchBadge = () => {
     const badge = document.querySelector('.watch-nav-count');
     if (!badge) return;
@@ -3230,6 +3263,7 @@ window.addEventListener('load', async () => {
       <div class="watch-category-tabs" role="tablist" aria-label="监控分类"><button class="btn secondary ${state.watchCategory === 'overview' ? 'active' : ''}" data-watch-category="overview">全部总览 <small>${Object.keys(watchSettings.items).length}</small></button>${categories.map(category => `<button class="btn secondary ${state.watchCategory === category.id ? 'active' : ''}" data-watch-category="${watchEscape(category.id)}">${watchEscape(category.name)} <small>${Object.values(watchSettings.items).filter(item => item.categoryId === category.id).length}</small></button>`).join('')}</div>
       ${pending.length ? `<div class="watch-alerts" role="status"><b>价格提醒 · ${pending.length}</b><span>${pending.slice(-3).reverse().map(alert => `${watchEscape(alert.scopeLabel || '中国区汇总')} · ${watchEscape(watchMaterial(alert.uid)?.n || alert.uid)} ${alert.kind === 'below' ? '低于' : '高于'}阈值：${money(alert.price)}`).join('；')}</span><button type="button" class="btn secondary" id="watch-read-alerts">标记已读</button></div>` : ''}
       ${state.watchError ? `<p class="watch-error" role="status">${watchEscape(state.watchError)}</p>` : ''}
+      ${state.watchSettingsSaveError ? '<p class="watch-error" role="status">监控设置未能保存，当前页面仍会按所选范围刷新。</p>' : ''}
       <div class="watch-layout"><aside class="watch-search"><h2>添加监控物品</h2><label for="watch-add-category">加入分类</label><select id="watch-add-category">${categories.map(category => `<option value="${watchEscape(category.id)}" ${category.id === (state.watchAddCategory || (state.watchCategory === 'overview' ? 'other' : state.watchCategory)) ? 'selected' : ''}>${watchEscape(category.name)}</option>`).join('')}</select><label for="watch-search-input">搜索物品名称或 ID</label><input id="watch-search-input" type="search" autocomplete="off" value="${watchEscape(state.otherSearch)}" placeholder="输入物品名称或 ID"><div id="watch-search-results" class="watch-search-results"></div></aside>
       <section class="watch-list" aria-label="监控列表"><div class="watch-list-heading"><strong>${state.watchCategory === 'overview' ? '全部监控' : watchEscape(watchCategoryName(state.watchCategory))}</strong><div class="watch-heading-controls"><span>${itemRows.length} 项 · 重要程度高到低</span><label for="watch-data-center">大区</label><select id="watch-data-center" aria-label="大区"><option value="China" ${watchSettings.marketScope.dataCenter === 'China' ? 'selected' : ''}>中国区汇总</option>${window.MarketWatch.chinaDataCenters.map(name => `<option value="${watchEscape(name)}" ${watchSettings.marketScope.dataCenter === name ? 'selected' : ''}>${watchEscape(name)}</option>`).join('')}</select><label for="watch-world">服务器</label><select id="watch-world" aria-label="服务器" ${watchSettings.marketScope.dataCenter === 'China' || !watchWorlds().length ? 'disabled' : ''}><option value="" ${!watchSettings.marketScope.worldId ? 'selected' : ''}>${watchSettings.marketScope.dataCenter === 'China' ? '全部服务器' : '全大区'}</option>${watchWorlds().map(world => `<option value="${world.id}" ${watchSettings.marketScope.worldId === world.id ? 'selected' : ''}>${watchEscape(world.name)}</option>`).join('')}</select><label for="watch-sale-period">成交时段</label><select id="watch-sale-period" aria-label="成交时段">${Object.entries(watchPeriodNames).map(([value, name]) => `<option value="${value}" ${state.watchSalePeriod === value ? 'selected' : ''}>${name}</option>`).join('')}</select>${!watchWorlds().length && watchSettings.marketScope.dataCenter !== 'China' ? '<button type="button" class="btn secondary watch-retry-worlds" id="watch-retry-worlds">重试服务器目录</button>' : ''}</div></div>${itemRows.map(([uid, item]) => {
         const material = watchMaterial(uid), snapshot = watchSnapshots[uid], fresh = watchSnapshotFresh(snapshot);
@@ -3237,18 +3271,17 @@ window.addEventListener('load', async () => {
         const craftEntry = part ? null : watchCraftEntry(uid);
         if (craftEntry?.recipeChecked || craftEntry?.status === 'error') fetchGarlandIcon(uid);
         const craftable = Boolean(part || craftEntry?.recipes?.length);
-        const partPlan = part ? submarineCurrentPlan(part) : null;
-        const craftCost = partPlan
-          ? (partPlan.missing.length ? null : partPlan.total)
+        const craftCost = part
+          ? submarineCostPreview([part]).total
           : watchCraftListQuote(craftEntry)?.unitTotal;
         const craftPriceLabel = craftCost > 0 ? money(craftCost) : craftEntry?.status === 'pending' ? '计算中…' : '待补价';
         const minimum = snapshot?.minimum, average = snapshot?.average;
-        const status = !snapshot ? '待刷新' : snapshot.status === 'error' ? '刷新失败' : !fresh ? '数据已过期' : minimum ? '' : '暂无挂单';
+        const status = !snapshot ? (state.watchRefreshing ? '刷新中…' : '待刷新') : snapshot.status === 'error' ? '刷新失败' : !fresh ? '数据已过期' : minimum ? '' : '暂无挂单';
         const threshold = [item.below ? `低于 ${money(item.below)}` : '', item.above ? `高于 ${money(item.above)}` : ''].filter(Boolean).join(' ／ ');
         const sale = snapshot?.sales, periodSales = watchPeriodSales(snapshot);
         const salesAvailable = periodSales?.complete;
         return `<article class="watch-row" data-watch-row="${uid}"><div class="watch-identity">${craftable ? `<button type="button" class="watch-item-link" data-watch-craft="${uid}" aria-label="查看${watchEscape(material?.n || uid)}制作配方和价格">${itemLabelMarkup(uid, watchEscape(material?.n || uid))}</button>` : `<span class="watch-item-name">${itemLabelMarkup(uid, watchEscape(material?.n || uid))}</span>`}<div><span class="watch-priority watch-priority-${item.priority}">${watchPriorityLabel[item.priority]}重要</span> ${state.watchCategory === 'overview' ? `<span class="watch-category-tag">${watchEscape(watchCategoryName(item.categoryId))}</span>` : ''} <span class="watch-quality-tag">${watchQualityLabel[item.quality]}</span></div></div>
-          <div class="watch-price watch-craft-price">${craftable ? `<small>${part ? '材料成本' : '制作价'}</small><b>${craftPriceLabel}</b>` : ''}</div>
+          <div class="watch-price watch-craft-price">${craftable ? `<small>${part && !submarineTimeEnabled() ? '材料成本' : '制作价'}</small><b>${craftPriceLabel}</b>` : ''}</div>
           <div class="watch-price"><small>最低挂单价</small><button type="button" class="watch-price-detail" data-watch-detail="${uid}" ${minimum ? '' : 'disabled'}>${minimum ? money(minimum) : '—'}</button></div><div class="watch-price"><small>挂单均价</small><button type="button" class="watch-price-detail" data-watch-detail="${uid}" ${average ? '' : 'disabled'}>${average ? money(average) : '—'}</button></div>
           <div class="watch-trend"><small>${watchPeriodNames[state.watchSalePeriod]}成交</small><div class="watch-sale-summary"><div class="watch-sale-values"><button type="button" data-watch-sales="${uid}" ${salesAvailable ? '' : 'disabled'} aria-label="${watchPeriodNames[state.watchSalePeriod]}成交均价"><span>均价 </span>${salesAvailable ? periodSales.averageSalePrice ? money(periodSales.averageSalePrice) : '—' : periodSales ? '历史不完整' : '待刷新'}</button><button type="button" data-watch-sales="${uid}" ${salesAvailable ? '' : 'disabled'} aria-label="${watchPeriodNames[state.watchSalePeriod]}成交数量"><span>数量 </span>${salesAvailable ? `${moneyFormatter.format(periodSales.units)} 件` : '—'}</button></div>${watchSparkline(periodSales, sale?.direction)}</div></div><div class="watch-direction"><small>近 7 天市场走向</small><span>价格 ${watchTrendLabel[sale?.direction] || '数据不足'} · 成交量 ${watchTrendLabel[sale?.salesDirection] || '数据不足'}</span><em>${status || (snapshot?.historyStatus === 'error' ? '成交历史刷新失败' : fresh ? '数据已更新' : '数据已过期')}</em></div>
           <div class="watch-actions"><span>${threshold ? `提醒：${threshold}` : '未设置提醒'}</span><small>采购均价：${material && purchaseAverage(material) ? money(purchaseAverage(material)) : '未采购'}</small><div><button type="button" class="btn secondary" data-watch-purchase="${uid}">记录采购</button><button type="button" class="btn secondary" data-watch-edit="${uid}">设置</button></div></div></article>`;
@@ -3464,7 +3497,7 @@ window.addEventListener('load', async () => {
       if (generation !== watchRefreshGeneration) return;
       watchSettings.alerts = watchSettings.alerts.slice(-100);
       state.watchError = failures.length ? `${failures.length} 项行情刷新失败，已保留原快照：${failures.map(uid => watchMaterial(uid)?.n || uid).slice(0, 8).join('、')}${failures.length > 8 ? '等' : ''}` : '';
-      watchPersistSnapshots(); watchSave(); updateWatchBadge(); showWatchToast(newAlerts);
+      watchPersistSettings(); watchPersistSnapshots(); updateWatchBadge(); showWatchToast(newAlerts);
     } finally {
       state.watchRefreshing = false;
       renderWatchMarketState();
@@ -3894,7 +3927,7 @@ window.addEventListener('load', async () => {
       } else if (['no-listings', 'not-found'].includes(material.marketStatus)) {
         unavailable.push(label(material));
       } else if (material.marketStatus === 'listing-weighted') {
-        if (material.marketQuoteMissing?.length) unavailable.push(`${label(material)} · ${material.marketQuoteMissing.map(quality => quality.toUpperCase()).join('／')} 沿用上次报价`);
+        if (material.marketQuoteMissing?.length) unavailable.push(`${label(material)} · ${material.marketQuoteMissing.map(quality => quality.toUpperCase()).join('／')}`);
         const errors = Object.entries(material.marketDataCenters || {}).filter(([, result]) => result?.status === 'error');
         if (errors.length) incomplete.push(`${label(material)}：${errors.map(([name, result]) => `${escapeTradeHtml(name)}（${escapeTradeHtml(result.reason || '请求失败')}）`).join('、')}`);
       }
@@ -4004,7 +4037,7 @@ window.addEventListener('load', async () => {
     document.querySelector('#bundle-detail-content').innerHTML = `<div class="cards"><div class="card"><small>雇员职业</small><b>${info.job}</b></div><div class="card"><small>探险类型</small><b>${info.venture}</b></div></div><div class="detail-columns"><section class="detail-column"><h3>能力与筹集数量</h3><div class="note">第一项为获得力；后续档位为鉴别力。</div><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>能力类型</th><th>所需能力</th><th>筹集数量</th></tr></thead><tbody>${quantityRows}</tbody></table></div></section><section class="detail-column"><h3>雇员等级与筹集时间</h3><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>雇员等级</th><th>筹集时间</th></tr></thead><tbody>${timeRows}</tbody></table></div></section></div>`;
     if (!document.querySelector('#bundle-detail-dialog').open) document.querySelector('#bundle-detail-dialog').showModal();
   }
-  const guideMarketHelpText = '市场参考价按中国区 HQ／NQ 通用挂单从低价起最多 999 个单位计算均价；均价高于 P25 超过 50% 时改用 P25。少于 5 条挂单时沿用均价，并计入 5% 市场税。';
+  const guideMarketHelpText = '市场参考价按中国区 HQ／NQ 通用挂单从低价起最多 999 个单位计算；均价高于低价参考超过 50% 时采用低价参考。少于 5 条挂单时沿用均价，并计入 5% 市场税。';
   const guideHelpMarkup = (id, label, paragraphs) => `<span class="guide-help">
     <button type="button" aria-label="${escapeTradeHtml(label)}" aria-controls="${id}" aria-describedby="${id}" aria-expanded="false">!</button>
     <span class="guide-help-tip" id="${id}" role="tooltip" hidden>${paragraphs.map(paragraph => `<span>${escapeTradeHtml(paragraph)}</span>`).join('')}</span>
@@ -4076,7 +4109,7 @@ window.addEventListener('load', async () => {
       return;
     }
     const materials = guideMaterials();
-    const materialTable = (list, extra = '', allowRemove = false) => `<div class="guide-material-grid">${list.map(material => {
+    const materialTable = (list, allowRemove = false) => `<div class="guide-material-grid">${list.map(material => {
       const sourceAware = state.basicCategory === 'submarine' || state.basicCategory === 'leve';
       const choice = state.basicCategory === 'leve' ? leveGuideChoice(material.uid) : sourceAware ? submarineSourceChoice(material) : null;
       const recommendation = sourceAware && (state.basicCategory === 'leve'
@@ -4092,7 +4125,7 @@ window.addEventListener('load', async () => {
         ? `<button class="bundle-link" ${detailAttribute}="${material.uid}">${name}${recommendation}</button>`
         : `${name}${recommendation}`;
       return `<article class="guide-material-card" data-guide-material-row="${state.basicCategory}:${material.uid}"><div class="guide-material-card-title">${label}</div><dl class="guide-material-prices"><div><dt>市场价格参考</dt><dd>${marketPriceMarkup(material)}</dd></div><div><dt>采购平均价</dt><dd>${purchaseAverage(material) ? money(purchaseAverage(material)) : '未采购'}</dd></div></dl><button class="btn secondary guide-material-purchase" data-purchase="${material.id}">采购价格</button>${allowRemove ? `<button type="button" class="btn secondary guide-material-remove" data-remove-other="${material.uid}" aria-label="从其他材料移除 ID ${material.uid}">移除</button>` : ''}</article>`;
-    }).join('') || '<div class="empty">暂无材料</div>'}${extra}</div>`;
+    }).join('') || '<div class="empty">暂无材料</div>'}</div>`;
     // “其他材料”搜索结果仍需要显示已有归属；普通分类卡片不再计算或展示该信息。
     const npcTable = (list, scope = 'submarine') => `<div class="table-wrap"><table class="ledger npc-material-table"><thead><tr><th>材料</th><th>NPC 售卖价</th><th>市场价格参考</th><th>采购平均价</th><th>自制价</th><th>购买渠道</th><th>记录采购</th></tr></thead><tbody>${list.map(material => {
       const leve = scope === 'leve', record = leve ? leveSourceRecord(material.uid) : null;
@@ -4110,9 +4143,8 @@ window.addEventListener('load', async () => {
     }).join('') || '<tr><td colspan="7" class="empty">暂无 NPC 固定材料</td></tr>'}</tbody></table></div>`;
     const categoryTables = state.basicCategory === 'equipment' ? ['常规采集品', '限时采集品', '灵砂', '神典石材料', '怪物掉落', '能工巧匠工票兑换'].map(kind => {
       const list = materials.filter(material => basicKind(material) === kind), key = 'equipment-' + kind;
-      const godstoneAction = kind === '神典石材料' ? `<article class="guide-material-card godstone-action-card"><b>神典石材料一键采购</b><label class="godstone-card-tier-label" for="godstone-card-tier">装备类型<select id="godstone-card-tier"><option value="770" ${godstoneActiveTier === '770' ? 'selected' : ''}>战职 770</option><option value="750" ${godstoneActiveTier === '750' ? 'selected' : ''}>生产采集 750</option></select></label><div class="godstone-action-buttons"><button type="button" class="btn secondary" id="godstone-edit-preset">编辑预设</button><button type="button" class="btn" id="godstone-open-bulk">一键采购</button></div></article>` : '';
-      if (kind !== '能工巧匠工票兑换') return `<details class="material-category" data-material-category="${key}" ${state.guideCategories[key] ? 'open' : ''}><summary>${kind}<span>${list.length} 项 · 点击展开</span></summary>${state.guideCategories[key] ? materialTable(list, godstoneAction) : ''}</details>`;
-      return `<details class="material-category" data-material-category="${key}" ${state.guideCategories[key] ? 'open' : ''}><summary>${kind}<span>${list.length} 项 · 点击展开</span></summary>${state.guideCategories[key] ? materialTable(list) : ''}</details>`;
+      const godstoneAction = kind === '神典石材料' ? `<span class="material-category-actions"><label class="godstone-card-tier-label" for="godstone-card-tier">装备类型<select id="godstone-card-tier"><option value="770" ${godstoneActiveTier === '770' ? 'selected' : ''}>战职 770</option><option value="750" ${godstoneActiveTier === '750' ? 'selected' : ''}>生产采集 750</option></select></label><button type="button" class="btn secondary" id="godstone-edit-preset">编辑预设</button><button type="button" class="btn" id="godstone-open-bulk">一键采购</button></span>` : '';
+      return `<details class="material-category" data-material-category="${key}" ${state.guideCategories[key] ? 'open' : ''}><summary${godstoneAction ? ' class="material-category-heading"' : ''}>${kind}${godstoneAction}<span class="material-category-count">${list.length} 项 · 点击展开</span></summary>${state.guideCategories[key] ? materialTable(list) : ''}</details>`;
     }).join('') : '';
     const ticketCosts = state.basicCategory === 'scrip' ? Object.fromEntries(craftScripCandidateTickets.map(ticket => {
       const candidates = craftScripCandidateCosts(ticket);
@@ -4202,7 +4234,7 @@ window.addEventListener('load', async () => {
       return `<details class="material-category" data-material-category="${key}" ${state.guideCategories[key] ? 'open' : ''}><summary>${kind}<span>${list.length} 项 · 点击展开</span></summary>${state.guideCategories[key] ? ticketSettingsPanel + materialTable(list) : ''}</details>`;
     }).join('') : '';
     const npcCategoryKey = 'submarine-npc', npcOpen = state.guideCategories[npcCategoryKey] ?? true;
-    const submarineContent = state.basicCategory === 'submarine' ? `<details class="material-category" data-material-category="${npcCategoryKey}" ${npcOpen ? 'open' : ''}><summary>NPC 购买材料<span>${submarineNpcMaterials().length} 项 · 固定价格</span></summary><div style="padding:0 16px 12px"><button id="manage-npc-materials" class="btn secondary">管理 NPC 材料</button></div>${npcTable(submarineNpcMaterials())}</details>${submarineTables}` : '';
+    const submarineContent = state.basicCategory === 'submarine' ? `<details class="material-category" data-material-category="${npcCategoryKey}" ${npcOpen ? 'open' : ''}><summary class="material-category-heading">NPC 购买材料<button id="manage-npc-materials" type="button" class="btn secondary">管理 NPC 材料</button><span class="material-category-count">${submarineNpcMaterials().length} 项 · 固定价格</span></summary>${npcTable(submarineNpcMaterials())}</details>${submarineTables}` : '';
     const leveKinds = ['NPC 购买材料', '市场采购半成品', '常规采集品', '限时采集品', '灵砂', '军票兑换', '薰衣草/风茄兑换', '天穹票兑换', '怪物掉落', '待核验'];
     const leveGroups = state.basicCategory === 'leve'
       ? materials.reduce((groups, material) => {
@@ -4260,9 +4292,9 @@ window.addEventListener('load', async () => {
     const godstoneCardTier = root.querySelector('#godstone-card-tier');
     if (godstoneCardTier) godstoneCardTier.onchange = () => selectGodstoneTier(godstoneCardTier.value);
     const godstoneEditPreset = root.querySelector('#godstone-edit-preset');
-    if (godstoneEditPreset) godstoneEditPreset.onclick = () => openGodstonePresetDialog(godstoneCardTier.value);
+    if (godstoneEditPreset) godstoneEditPreset.onclick = event => { event.preventDefault(); openGodstonePresetDialog(godstoneCardTier.value); };
     const godstoneOpenBulk = root.querySelector('#godstone-open-bulk');
-    if (godstoneOpenBulk) godstoneOpenBulk.onclick = () => openGodstoneBulkDialog(godstoneCardTier.value);
+    if (godstoneOpenBulk) godstoneOpenBulk.onclick = event => { event.preventDefault(); openGodstoneBulkDialog(godstoneCardTier.value); };
     root.querySelectorAll('[data-basic-category]').forEach(button => {
       button.onclick = () => {
         const category = button.dataset.basicCategory;
@@ -4320,7 +4352,7 @@ window.addEventListener('load', async () => {
       if (details.open) renderGuide();
     });
     const manageNpc = root.querySelector('#manage-npc-materials');
-    if (manageNpc) manageNpc.onclick = openNpcMaterialManager;
+    if (manageNpc) manageNpc.onclick = event => { event.preventDefault(); openNpcMaterialManager(); };
     const ticketCostForm = root.querySelector('#ticket-unit-cost-form');
     if (ticketCostForm) ticketCostForm.onsubmit = event => {
       event.preventDefault();
@@ -4511,8 +4543,11 @@ window.addEventListener('load', async () => {
     }
     document.querySelector('#bundle-detail-meta').textContent = '材料指导价 > 工票材料 > 收藏品成本';
     document.querySelector('#bundle-detail-title').textContent = (material?.n || spec.name || uid) + '收藏品成本';
+    const macroLabel = detail.request
+      ? `后台模拟宏 · ${detail.seconds} 秒 · 初期品质 ${detail.initialQuality} · 稳定收藏价值至少 ${detail.macro?.collectability}`
+      : `攻略宏 · ${detail.seconds} 秒 · 需 2 份 HQ 裸麦粉`;
     const simulationNotice = detail.macro?.scripts
-      ? `<details><summary>后台模拟宏 · ${detail.seconds} 秒 · 初期品质 ${detail.initialQuality} · 稳定收藏价值至少 ${detail.macro.collectability}</summary>${detail.macro.scripts.map(script => `<pre>${escapeTradeHtml(script)}</pre>`).join('')}</details>`
+      ? `<details><summary>${macroLabel}</summary>${detail.macro.scripts.map(script => `<pre>${escapeTradeHtml(script)}</pre>`).join('')}</details>`
       : detail.simulation?.error ? '<button type="button" class="btn secondary" data-scrip-simulation-retry>重试后台模拟</button>' : '';
     const rows = detail.rows.map(row => {
       const label = itemLabelMarkup(row.uid, materialName(row.uid), { hq: row.quality === 'hq' });
@@ -4525,8 +4560,9 @@ window.addEventListener('load', async () => {
       ? `<tr><th colspan="4">批次材料成本</th><th>${detail.batchMaterial == null ? '—' : money(detail.batchMaterial)}</th></tr>
          <tr><th colspan="3">时间成本</th><td>${detail.macro?.scripts ? `${detail.seconds} 秒` : detail.seconds ? `<a href="${timeCostGuideUrl}" target="_blank" rel="noopener noreferrer" aria-label="查看 ${detail.seconds} 秒制作宏">${detail.seconds} 秒</a>` : '—'}</td><th>${detail.seconds ? money(detail.batchLabor) : '—'}</th></tr>
          <tr><th colspan="4">批次总成本</th><th>${detail.batchCost == null ? '—' : money(detail.batchCost)}</th></tr>`
-      : `<tr><th colspan="4">批次材料合价 ÷ 每批产出 ÷ 最高档回报</th><th>${detail.batchCost == null ? '等待补价' : `${money(detail.batchCost)} ÷ ${detail.yieldCount} ÷ ${detail.payout}`}</th></tr>`;
-    document.querySelector('#bundle-detail-content').innerHTML = `${craftSimulatorLink(detail.recipe?.id)}${simulationNotice}<div class="cards" data-scrip-simulation-item="${Number(spec.itemId)}"><div class="card"><small>制作职业</small><b>${detail.job}</b></div><div class="card"><small>每批产出</small><b>${detail.yieldCount} 个</b></div><div class="card"><small>最高档回报</small><b>${detail.payout || '待补充'} ${detail.payout ? `张 ${craftScripTicketLabel(detail.ticket)}` : ''}</b></div><div class="card"><small>每张票成本</small><b>${detail.perScrip == null ? '—' : money(detail.perScrip)}</b></div></div>${detail.reason ? `<div class="note">${escapeTradeHtml(detail.reason)}，该收藏品暂不参与最低成本推荐。</div>` : ''}<section class="sales-history"><h3>制作材料与成本</h3><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>材料</th><th>批次数量</th><th>采用方式</th><th>单价</th><th>批次合价</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">暂无可用配方</td></tr>'}</tbody><tfoot>${footer}</tfoot></table></div></section>`;
+      : `<tr><th colspan="4">每件材料成本</th><th>${detail.batchMaterial == null ? '等待补价' : money(detail.batchMaterial / detail.yieldCount)}</th></tr>${detail.unitCost == null ? '' : `<tr><th colspan="4">每件估算加工费</th><th>${money(detail.unitCost - detail.batchMaterial / detail.yieldCount)}</th></tr><tr><th colspan="4">每张票成本（每件成本 ÷ ${detail.payout} 张）</th><th>${money(detail.perScrip)}</th></tr>`}`;
+    const timeNote = detail.timed ? '' : `<p class="meta">${timeCostSettings.enabled ? '工票制作时间成本已关闭，可在「时间成本设置」中开启。' : '时间成本总开关已关闭。'}</p>`;
+    document.querySelector('#bundle-detail-content').innerHTML = `${craftSimulatorLink(detail.recipe?.id)}${simulationNotice}${timeNote}<div class="cards" data-scrip-simulation-item="${Number(spec.itemId)}"><div class="card"><small>制作职业</small><b>${detail.job}</b></div><div class="card"><small>每批产出</small><b>${detail.yieldCount} 个</b></div><div class="card"><small>最高档回报</small><b>${detail.payout || '待补充'} ${detail.payout ? `张 ${craftScripTicketLabel(detail.ticket)}` : ''}</b></div><div class="card"><small>每张票成本</small><b>${detail.perScrip == null ? '—' : money(detail.perScrip)}</b></div></div>${detail.reason ? `<div class="note">${escapeTradeHtml(detail.reason)}，该收藏品暂不参与最低成本推荐。</div>` : ''}<section class="sales-history"><h3>制作材料与成本</h3><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>材料</th><th>批次数量</th><th>采用方式</th><th>单价</th><th>批次合价</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">暂无可用配方</td></tr>'}</tbody><tfoot>${footer}</tfoot></table></div></section>`;
     dialog.querySelector('[data-scrip-simulation-retry]')?.addEventListener('click', () => {
       craftScripSimulations.delete(craftScripSimulationKey(request));
       openCraftScripCollectibleDetail(uid);
@@ -4797,7 +4833,7 @@ window.addEventListener('load', async () => {
   function renderEquipment() {
     const root = document.querySelector('#equipment');
     if (!state.type) {
-      root.innerHTML = `<div class="header"><div><div class="meta">装备售卖 · 7.5</div><h1>装备销售利润统计</h1><div class="sub">选择上方“战职装备”或“生产采集装备”进入对应品级台账。</div></div></div><div class="equipment-summaries">${equipmentProfitSummary('combat')}${equipmentProfitSummary('gathering')}</div>`;
+      root.innerHTML = `<div class="header"><div><div class="meta">装备售卖 · 7.5</div><h1>装备销售利润统计</h1></div></div><div class="equipment-summaries">${equipmentProfitSummary('combat')}${equipmentProfitSummary('gathering')}</div>`;
       root.querySelectorAll('[data-equipment-summary-tier]').forEach(select => select.onchange = event => {
         const category = event.currentTarget.dataset.equipmentSummaryTier;
         setSelectedEquipmentGrade(category, event.currentTarget.value);
@@ -4862,17 +4898,19 @@ window.addEventListener('load', async () => {
   };
   const submarineCurrentPlan = part => productionPlan(submarineRow(part));
   const submarineSaleCostSnapshot = parts => {
-    const plans = parts.map(submarineCurrentPlan);
-    let materialCost = plans.reduce((sum, plan) => sum + Number(plan.total || 0), 0);
+    let materialCost, sources;
     let intermediateSeconds = 0, workshopSeconds = 0;
-    let sources = plans.flatMap(plan => plan.basic.map(row => {
-      const material = data.m.find(item => Number(item.uid) === Number(row.uid));
-      const choice = submarineCostSourceChoice(material || { uid: String(row.uid) });
-      return { itemId: row.uid, quantity: row.quantity, price: choice.price, source: choice.source || choice.label || '当前材料价' };
-    }));
-    if (!submarineTimeEnabled()) {
+    const timed = submarineTimeEnabled();
+    if (!timed) {
+      const plans = parts.map(submarineCurrentPlan);
       const missing = [...new Set(plans.flatMap(plan => plan.missing))];
       if (missing.length) throw new Error('缺少当前材料价格：' + missing.join('、'));
+      materialCost = plans.reduce((sum, plan) => sum + Number(plan.total || 0), 0);
+      sources = plans.flatMap(plan => plan.basic.map(row => {
+        const material = data.m.find(item => Number(item.uid) === Number(row.uid));
+        const choice = submarineCostSourceChoice(material || { uid: String(row.uid) });
+        return { itemId: row.uid, quantity: row.quantity, price: choice.price, source: choice.source || choice.label || '当前材料价' };
+      }));
     } else {
       const evaluate = (uid, root = false, trail = new Set()) => {
         uid = Number(uid);
@@ -4909,7 +4947,7 @@ window.addEventListener('load', async () => {
       sources = evaluated.flatMap(item => item.sources);
     }
     if (!(materialCost > 0) || !Number.isFinite(materialCost)) throw new Error('当前材料成本无效，不能出售。');
-    if (submarineTimeEnabled() && timeCostSettings.submarineWorkshop) {
+    if (timed && timeCostSettings.submarineWorkshop) {
       if (!(Number(timeCostSettings.submarineWorkshopSeconds) > 0)) throw new Error('请先设置大于 0 的工房交纳秒数。');
       workshopSeconds = parts.length * Number(timeCostSettings.submarineWorkshopSeconds);
     }
@@ -4922,6 +4960,15 @@ window.addEventListener('load', async () => {
     return { total: plans.reduce((sum, plan) => sum + plan.total, 0), missing: [...new Set(plans.flatMap(plan => plan.missing))] };
   };
   const suiteCost = suite => submarineSuiteCurrentPlan(suite).total;
+  const submarineCostPreview = parts => {
+    try { return submarineSaleCostSnapshot(parts); }
+    catch (error) { return { total: null, error: error.message }; }
+  };
+  const submarineCostSummary = preview => {
+    if (preview.total == null) return `<p class="status">${escapeTradeHtml(preview.error)}</p>`;
+    const seconds = preview.intermediateSeconds + preview.workshopSeconds;
+    return `<div class="cards"><div class="card"><small>材料成本</small><b>${money(preview.materialCost)}</b></div><div class="card"><small>时间成本 · ${Number(seconds.toFixed(2))} 秒</small><b>${money(preview.laborCost)}</b></div><div class="card"><small>总成本</small><b>${money(preview.total)}</b></div></div>`;
+  };
   const requireSubmarineSaleCost = (plan, label) => {
     if (plan.missing.length) throw new Error('缺少当前材料价格：' + plan.missing.join('、'));
     if (!(Number(plan.total) > 0) || !Number.isFinite(Number(plan.total))) throw new Error(label + '的当前材料成本无效，不能出售。');
@@ -4949,14 +4996,14 @@ window.addEventListener('load', async () => {
   }
   function openSubmarineSuiteSale(suite) {
     state.pendingSubmarineSuite = suite.id;
-    const plan = submarineSuiteCurrentPlan(suite), cost = plan.total, stockCount = suiteStock(suite), price = suitePrice(suite);
-    let preview; try { preview = submarineSaleCostSnapshot(suiteParts(suite).filter(Boolean)); } catch (_) {}
+    const parts = suiteParts(suite).filter(Boolean), stockCount = suiteStock(suite), price = suitePrice(suite);
+    const preview = submarineCostPreview(parts);
     document.querySelector('#submarine-suite-sale-title').textContent = '确认整套售卖 · ' + suiteLabel(suite);
     document.querySelector('#submarine-suite-sale-price').value = price > 0 ? Math.ceil(price) : '';
     document.querySelector('#submarine-suite-sale-price').placeholder = '请填写实际成交单价';
     document.querySelector('#submarine-suite-sale-quantity').value = 1;
     document.querySelector('#submarine-suite-sale-quantity').max = stockCount;
-    document.querySelector('#submarine-suite-sale-summary').innerHTML = `<div>当前可售 ${stockCount} 套 · ${suiteParts(suite).filter(Boolean).map(part => part.n).join('、')}</div><div style="margin-top:8px">当前材料成本 ${plan.missing.length ? '待补价：' + plan.missing.join('、') : money(cost)} · 时间成本 ${money(preview?.laborCost || 0)} · 建议售价 ${money(price)} · 预计利润 ${preview ? money(price - preview.total) : '—'}</div>`;
+    document.querySelector('#submarine-suite-sale-summary').innerHTML = `<div>当前可售 ${stockCount} 套 · ${parts.map(part => part.n).join('、')}</div>${submarineCostSummary(preview)}<div>建议售价 ${money(price)} · 每套预计利润 ${preview.total == null ? '—' : money(price - preview.total)}</div>`;
     document.querySelector('#submarine-suite-sale-dialog').showModal();
   }
   function openSubmarineSuiteEditor(suite = null) {
@@ -5191,15 +5238,14 @@ window.addEventListener('load', async () => {
     document.querySelector('#submarine-craft-dialog').showModal();
   }
   function openSubmarineSale(part) {
-    const stockValue = submarineStock(part), price = submarinePrice(part), plan = submarineCurrentPlan(part), cost = plan.total;
-    let preview; try { preview = submarineSaleCostSnapshot([part]); } catch (_) {}
+    const stockValue = submarineStock(part), price = submarinePrice(part), preview = submarineCostPreview([part]);
     state.pendingSubmarineSale = part.id;
     document.querySelector('#submarine-sale-quantity').value = 1;
     document.querySelector('#submarine-sale-quantity').max = stockValue.q;
     document.querySelector('#submarine-sale-price').value = price > 0 ? Math.ceil(price) : '';
     document.querySelector('#submarine-sale-price').placeholder = '请填写实际成交单价';
     document.querySelector('#submarine-sale-title').textContent = '确认售卖 · ' + part.n;
-    document.querySelector('#submarine-sale-summary').innerHTML = `<div>当前库存 ${stockValue.q}</div><div style="margin-top:8px">售价 ${money(price)} · 当前材料成本 ${plan.missing.length ? '待补价：' + plan.missing.join('、') : money(cost)} · 时间成本 ${money(preview?.laborCost || 0)} · 预计利润 ${preview ? money(price - preview.total) : '—'}</div>`;
+    document.querySelector('#submarine-sale-summary').innerHTML = `<div>当前库存 ${stockValue.q}</div>${submarineCostSummary(preview)}<div>建议售价 ${money(price)} · 每件预计利润 ${preview.total == null ? '—' : money(price - preview.total)}</div>`;
     document.querySelector('#submarine-sale-dialog').showModal();
   }
   const submarineRawRecipe = (uid, parentJob = null) => {
@@ -5605,8 +5651,10 @@ window.addEventListener('load', async () => {
     document.querySelector('#bundle-detail-title').textContent = part.n + '详情';
     const direct = layers.direct;
     const basic = showBasicNpc ? layers.basic : layers.basic.filter(row => !row.pinnedNpc);
+    const timeSummary = submarineTimeEnabled() ? `<section class="sales-history"><h3>当前出售成本预估</h3>${submarineCostSummary(submarineCostPreview([part]))}</section>`
+      : timeCostSettings.enabled ? '<p class="meta">潜水艇制作时间成本已关闭。</p>' : '';
     const costOptions = { timeCost: plan.timeCost, craftedOutputs: plan.craftedOutputs };
-    document.querySelector('#bundle-detail-content').innerHTML = `${plan.missing.length ? `<div class="status">以下基础材料未获取单价：${plan.missing.join('、')}。</div>` : ''}<div class="detail-columns four"><section class="detail-column"><h3>成品清单</h3>${costTable(plan.finished, '成品清单总成本', plan.total, { ...costOptions, submarine: true })}</section><section class="detail-column"><h3>合建制作材料</h3>${costTable(layers.assembly, '合建制作材料总成本', plan.total, { ...costOptions, submarine: true })}</section><section class="detail-column"><h3>直接素材</h3>${costTable(direct, '直接素材总成本', plan.total, { ...costOptions, npcSection: true, sourceSections: true, submarine: true })}</section><section class="detail-column"><h3>基础素材 <button class="section-toggle" data-sub-detail-basic>${showBasicNpc ? '隐藏 NPC 材料' : '显示 NPC 材料'}</button></h3>${costTable(basic, '基础素材总成本', plan.basicTotal, { ...costOptions, reconcile: false, npcSection: showBasicNpc, sourceSections: true, submarine: true })}</section></div><section class="sales-history"><div class="history-head"><h3>历史销售记录</h3></div><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>日期</th><th>销售额</th><th>销售成本</th><th>利润</th></tr></thead><tbody>${history.map(entry => `<tr><td>${entry.date}</td><td>${money(entry.amount)}</td><td>${money(entry.cost)}</td><td class="profit">${money(entry.profit)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无销售记录</td></tr>'}</tbody></table></div></section>`;
+    document.querySelector('#bundle-detail-content').innerHTML = `${plan.missing.length ? `<div class="status">以下基础材料未获取单价：${plan.missing.join('、')}。</div>` : ''}<div class="detail-columns four"><section class="detail-column"><h3>成品清单</h3>${costTable(plan.finished, '成品清单总成本', plan.total, { ...costOptions, submarine: true })}</section><section class="detail-column"><h3>合建制作材料</h3>${costTable(layers.assembly, '合建制作材料总成本', plan.total, { ...costOptions, submarine: true })}</section><section class="detail-column"><h3>直接素材</h3>${costTable(direct, '直接素材总成本', plan.total, { ...costOptions, npcSection: true, sourceSections: true, submarine: true })}</section><section class="detail-column"><h3>基础素材 <button class="section-toggle" data-sub-detail-basic>${showBasicNpc ? '隐藏 NPC 材料' : '显示 NPC 材料'}</button></h3>${costTable(basic, '基础素材总成本', plan.basicTotal, { ...costOptions, reconcile: false, npcSection: showBasicNpc, sourceSections: true, submarine: true })}</section></div>${timeSummary}<section class="sales-history"><div class="history-head"><h3>历史销售记录</h3></div><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>日期</th><th>销售额</th><th>销售成本</th><th>利润</th></tr></thead><tbody>${history.map(entry => `<tr><td>${entry.date}</td><td>${money(entry.amount)}</td><td>${money(entry.cost)}</td><td class="profit">${money(entry.profit)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无销售记录</td></tr>'}</tbody></table></div></section>`;
     document.querySelector('[data-sub-detail-basic]').onclick = () => openSubmarineDetail(part, !showBasicNpc);
     document.querySelectorAll('[data-submarine-material-detail]').forEach(button => button.onclick = () => openSubmarineMaterialDetail(Number(button.dataset.submarineMaterialDetail)));
     if (!document.querySelector('#bundle-detail-dialog').open) document.querySelector('#bundle-detail-dialog').showModal();
@@ -5618,11 +5666,11 @@ window.addEventListener('load', async () => {
     document.querySelector('#overview-sales-dialog').showModal();
   }
   function openSubmarineSuiteDetail(suite) {
-    const parts = suiteParts(suite).filter(Boolean), history = suiteHistory(suite), plan = submarineSuiteCurrentPlan(suite), cost = plan.total, price = suitePrice(suite);
+    const parts = suiteParts(suite).filter(Boolean), history = suiteHistory(suite), preview = submarineCostPreview(parts), cost = preview.total, price = suitePrice(suite);
     const partMaterials = parts.map(part => data.m.find(material => String(material.uid) === String(part.id))).filter(Boolean);
     document.querySelector('#bundle-detail-meta').textContent = '潜水艇售卖 > 整套 ' + suiteLabel(suite);
     document.querySelector('#bundle-detail-title').textContent = suiteLabel(suite) + ' 套装详情';
-    document.querySelector('#bundle-detail-content').innerHTML = `<div class="cards"><div class="card"><small>剩余套数</small><b>${suiteStock(suite)}</b></div><div class="card"><small>每套当前材料成本</small><b>${plan.missing.length ? '待补价' : money(cost)}</b></div><div class="card"><small>建议售价</small><b>${money(price)}</b></div><div class="card"><small>预计利润</small><b>${plan.missing.length ? '—' : money(price - cost)}</b></div></div><div class="modal-actions" style="justify-content:flex-start"><button type="button" class="btn secondary" data-suite-market-refresh ${state.marketRefreshing ? 'disabled' : ''}>${marketRefreshButtonLabel('刷新部件市场价')}</button><small class="meta">市场参考价按中国区 HQ／NQ 通用挂单的均价与 P25 择用，未含税，仅供售卖定价参考。</small></div><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>部位</th><th>部件</th><th>库存</th><th>单件当前材料成本</th><th>市场参考价</th></tr></thead><tbody>${parts.map(part => { const marketMaterial = data.m.find(material => String(material.uid) === String(part.id)); const partPlan = submarineCurrentPlan(part); return `<tr><td>${part.part}</td><td class="label"><button class="bundle-link" data-suite-part-detail="${part.id}">${itemLabelMarkup(part.id, part.n)}</button></td><td>${submarineStock(part).q}</td><td>${partPlan.missing.length ? '待补价' : money(partPlan.total)}</td><td>${marketSaleReferenceLabel(marketMaterial)}</td></tr>`; }).join('')}</tbody></table></div><section class="sales-history"><h3>整套销售历史</h3>${salesTable(history.map(row => ({ ...row, source: '潜水艇整套' })))}</section>`;
+    document.querySelector('#bundle-detail-content').innerHTML = `<div class="cards"><div class="card"><small>剩余套数</small><b>${suiteStock(suite)}</b></div><div class="card"><small>建议售价</small><b>${money(price)}</b></div><div class="card"><small>预计利润</small><b>${cost == null ? '—' : money(price - cost)}</b></div></div>${submarineCostSummary(preview)}<div class="modal-actions" style="justify-content:flex-start"><button type="button" class="btn secondary" data-suite-market-refresh ${state.marketRefreshing ? 'disabled' : ''}>${marketRefreshButtonLabel('刷新部件市场价')}</button><small class="meta">中国区品质通用市场参考价，未含税。</small></div><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>部位</th><th>部件</th><th>库存</th><th>${submarineTimeEnabled() ? '单件当前总成本' : '单件当前材料成本'}</th><th>市场参考价</th></tr></thead><tbody>${parts.map(part => { const marketMaterial = data.m.find(material => String(material.uid) === String(part.id)); const partCost = submarineCostPreview([part]).total; return `<tr><td>${part.part}</td><td class="label"><button class="bundle-link" data-suite-part-detail="${part.id}">${itemLabelMarkup(part.id, part.n)}</button></td><td>${submarineStock(part).q}</td><td>${partCost == null ? '待补价' : money(partCost)}</td><td>${marketSaleReferenceLabel(marketMaterial)}</td></tr>`; }).join('')}</tbody></table></div><section class="sales-history"><h3>整套销售历史</h3>${salesTable(history.map(row => ({ ...row, source: '潜水艇整套' })))}</section>`;
     document.querySelectorAll('[data-suite-part-detail]').forEach(button => button.onclick = () => openSubmarineDetail(submarineData.parts.find(part => String(part.id) === button.dataset.suitePartDetail)));
     document.querySelector('[data-suite-market-refresh]').onclick = async () => {
       await refreshMarket(true, partMaterials);
@@ -7153,7 +7201,7 @@ window.addEventListener('load', async () => {
       const slots = ['船体', '船尾', '船首', '舰桥'];
       const levelNames = [...new Set(submarineData.parts.map(part => part.n.replace(/(船体|船尾|船首|舰桥)$/, '')))];
       const partRows = levelNames.map(level => `<tr><td class="label">${level}</td>${slots.map(slot => { const part = submarineData.parts.find(item => item.part === slot && item.n.replace(/(船体|船尾|船首|舰桥)$/, '') === level); if (!part) return '<td>—</td>'; const total = submarineSalesTotals(submarineHistory(part)); return `<td><button class="bundle-link" data-summary-part="${part.id}" title="${part.n}">${total.quantity ? money(total.profit) : '—'}</button></td>`; }).join('')}</tr>`).join('');
-      root.innerHTML = `<div class="header"><div><div class="meta">潜水艇售卖</div><h1>潜水艇销售利润统计</h1><div class="sub">整套利润与单件利润分开统计；点击名称或利润可查看销售明细。</div></div><button id="go-submarine-ledger" class="btn">进入潜水艇台账</button></div><section class="profit-summary" style="margin-top:20px"><h2>整套利润</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>套装简称</th><th>已售套数</th><th>利润</th><th>利润率</th></tr></thead><tbody>${suiteRows}</tbody></table></div></section><section class="profit-summary" style="margin-top:20px"><h2>单件售卖总利润</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>潜水艇名称</th>${slots.map(slot => `<th>${slot}</th>`).join('')}</tr></thead><tbody>${partRows || `<tr><td colspan="${slots.length + 1}" class="empty">暂无单件部件</td></tr>`}</tbody></table></div></section>`;
+      root.innerHTML = `<div class="header"><div><div class="meta">潜水艇售卖</div><h1>潜水艇销售利润统计</h1></div><button id="go-submarine-ledger" class="btn">进入潜水艇台账</button></div><section class="profit-summary" style="margin-top:20px"><h2>整套利润</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>套装简称</th><th>已售套数</th><th>利润</th><th>利润率</th></tr></thead><tbody>${suiteRows}</tbody></table></div></section><section class="profit-summary" style="margin-top:20px"><h2>单件售卖总利润</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>潜水艇名称</th>${slots.map(slot => `<th>${slot}</th>`).join('')}</tr></thead><tbody>${partRows || `<tr><td colspan="${slots.length + 1}" class="empty">暂无单件部件</td></tr>`}</tbody></table></div></section>`;
       const suiteProfit = submarineSalesTotals(submarineSuiteSales).profit;
       const partProfit = submarineSalesTotals(submarineSales).profit;
       const totalProfit = suiteProfit + partProfit;
@@ -7188,9 +7236,9 @@ window.addEventListener('load', async () => {
     const root = document.querySelector('#submarine'), rows = submarineRows(), groups = [...new Set(rows.map(row => row.group))];
     // 兼容旧台账模板；统计区会在挂载后移除，利润仅在父级页面呈现。
     const statisticRows = [];
-    const suiteRows = submarineSuites.map(suite => { const parts = suiteParts(suite), plan = submarineSuiteCurrentPlan(suite), cost = plan.total, price = suitePrice(suite), profit = price - cost; return `<tr><td class="label suite-code"><button class="bundle-link" data-suite-detail="${suite.id}">${suiteLabel(suite)}</button></td><td><b>${suiteStock(suite)}</b></td><td><button class="op-btn craft" data-suite-craft="${suite.id}">制作入库</button><button class="op-btn undo" data-suite-undo-craft="${suite.id}" ${lastSubmarineOperation('suite-craft', suite.id) ? '' : 'disabled'}>撤销</button></td><td><button class="op-btn sale" data-suite-sell="${suite.id}" ${suiteStock(suite) ? '' : 'disabled'}>整套出售</button><button class="op-btn undo" data-suite-undo-sale="${suite.id}" ${lastSubmarineOperation('suite-sale', suite.id) ? '' : 'disabled'}>撤销</button></td><td class="price" data-suite-price="${suite.id}">${money(price)}</td><td>${plan.missing.length ? '待补价' : money(cost)}</td><td class="profit">${plan.missing.length ? '—' : money(profit)}</td><td class="margin">${!plan.missing.length && cost ? Math.round(profit / cost * 100) + '%' : '—'}</td>${parts.map(part => `<td>${part ? `<span title="库存 ${submarineStock(part).q}">${part.n.replace(/级(船体|船尾|船首|舰桥)$/, '')} <small class="meta">${submarineStock(part).q}</small></span>` : '0'}</td>`).join('')}<td class="compact-actions"><button class="btn secondary" data-suite-edit="${suite.id}">编辑</button></td></tr>`; }).join('');
-    root.innerHTML = `<div class="header"><div><div class="meta">潜水艇售卖</div><h1>潜水艇售卖台账</h1><div class="sub">整套与单件均支持按数量制作、出售与撤销。</div></div><button id="add-submarine-suite" class="btn">+ 新增整套</button></div><section class="profit-summary" style="margin-top:20px"><h2>潜水艇销售利润统计</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>类别</th><th>套装 / 部件</th><th>已售数量</th><th>利润</th><th>利润率</th><th>明细</th></tr></thead><tbody>${statisticRows.map(row => `<tr><td>${row.type}</td><td class="label">${row.detail === 'suite' ? `<button class="bundle-link" data-suite-detail="${row.id}">${row.label}</button>` : `<button class="bundle-link" data-submarine-detail="${row.id}">${itemLabelMarkup(row.id, row.label)}</button>`}</td><td>${row.total.quantity}</td><td class="profit">${money(row.total.profit)}</td><td class="margin">${row.total.cost ? Math.round(row.total.profit / row.total.cost * 100) + '%' : '—'}</td><td><button class="btn secondary" data-submarine-stat-detail="${row.detail}:${row.id}">查看销售明细</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无潜水艇销售记录</td></tr>'}</tbody></table></div></section><div class="table-wrap"><table class="ledger"><thead><tr><th>套装简称</th><th>剩余套数</th><th>制作入库</th><th>整套出售</th><th>建议售价</th><th>当前材料成本</th><th>利润</th><th>利润率</th><th>船体</th><th>船尾</th><th>船首</th><th>舰桥</th><th>操作</th></tr></thead><tbody>${suiteRows || '<tr><td colspan="13" class="empty">暂无潜水艇整套</td></tr>'}</tbody></table></div><details id="submarine-parts-details" class="material-category" style="margin-top:20px" ${state.submarinePartsOpen ? 'open' : ''}><summary>单部件制作与售卖<span>按等级展开</span></summary><div class="table-wrap"><table class="ledger"><thead><tr><th>潜水艇等级 / 部件</th><th>库存</th><th>制作</th><th>售卖</th><th>建议售价</th><th>当前材料成本</th><th>利润</th><th>利润率</th><th>操作</th></tr></thead><tbody>${groups.map(group => { const expanded = state.submarineGroups[group]; return `<tr class="group-row"><td colspan="9"><button class="group-toggle" data-submarine-group="${group}"><span>${group}</span><b>${expanded ? '⌃' : '⌄'}</b></button></td></tr>${expanded ? rows.filter(row => row.group === group).map(row => { const part = submarineData.parts.find(item => item.id === row.partId), value = submarineStock(part), plan = submarineCurrentPlan(part), cost = plan.total, price = submarinePrice(part), profit = price - cost; return `<tr class="detail"><td class="label"><button class="bundle-link" data-submarine-detail="${part.id}">${itemLabelMarkup(part.id, part.n)}</button></td><td><b>${value.q}</b></td><td><button class="op-btn craft" data-submarine-craft="${part.id}">制作入库</button><button class="op-btn undo" data-submarine-undo-craft="${part.id}" ${lastSubmarineOperation('part-craft', part.id) ? '' : 'disabled'}>撤销</button></td><td><button class="op-btn sale" data-submarine-sell="${part.id}" ${value.q ? '' : 'disabled'}>出售</button><button class="op-btn undo" data-submarine-undo-sale="${part.id}" ${lastSubmarineOperation('part-sale', part.id) ? '' : 'disabled'}>撤销</button></td><td class="price" data-submarine-price="${part.id}">${money(price)}</td><td>${plan.missing.length ? '待补价' : money(cost)}</td><td class="profit">${plan.missing.length ? '—' : money(profit)}</td><td class="margin">${!plan.missing.length && cost ? Math.round(profit / cost * 100) + '%' : '—'}</td><td><button class="btn secondary" data-submarine-part-edit="${part.id}">编辑</button></td></tr>`; }).join('') : ''}`; }).join('')}</tbody></table></div></details>`;
-    if (submarineTimeEnabled()) root.querySelector('.header')?.insertAdjacentHTML('afterend', '<p class="note">表格中的“当前材料成本／利润”仅供材料价参考；确认出售时会另计已勾选的制作和工房时间，并锁定到该笔销售。</p>');
+    const suiteRows = submarineSuites.map(suite => { const parts = suiteParts(suite), cost = submarineCostPreview(parts.filter(Boolean)).total, price = suitePrice(suite), profit = price - cost; return `<tr><td class="label suite-code"><button class="bundle-link" data-suite-detail="${suite.id}">${suiteLabel(suite)}</button></td><td><b>${suiteStock(suite)}</b></td><td><button class="op-btn craft" data-suite-craft="${suite.id}">制作入库</button><button class="op-btn undo" data-suite-undo-craft="${suite.id}" ${lastSubmarineOperation('suite-craft', suite.id) ? '' : 'disabled'}>撤销</button></td><td><button class="op-btn sale" data-suite-sell="${suite.id}" ${suiteStock(suite) ? '' : 'disabled'}>整套出售</button><button class="op-btn undo" data-suite-undo-sale="${suite.id}" ${lastSubmarineOperation('suite-sale', suite.id) ? '' : 'disabled'}>撤销</button></td><td class="price" data-suite-price="${suite.id}">${money(price)}</td><td>${cost == null ? '待补价' : money(cost)}</td><td class="profit">${cost == null ? '—' : money(profit)}</td><td class="margin">${cost > 0 ? Math.round(profit / cost * 100) + '%' : '—'}</td>${parts.map(part => `<td>${part ? `<span title="库存 ${submarineStock(part).q}">${part.n.replace(/级(船体|船尾|船首|舰桥)$/, '')} <small class="meta">${submarineStock(part).q}</small></span>` : '0'}</td>`).join('')}<td class="compact-actions"><button class="btn secondary" data-suite-edit="${suite.id}">编辑</button></td></tr>`; }).join('');
+    root.innerHTML = `<div class="header"><div><div class="meta">潜水艇售卖</div><h1>潜水艇售卖台账</h1><div class="sub">整套与单件均支持按数量制作、出售与撤销。</div></div><button id="add-submarine-suite" class="btn">+ 新增整套</button></div><section class="profit-summary" style="margin-top:20px"><h2>潜水艇销售利润统计</h2><div class="table-wrap history-table"><table class="ledger"><thead><tr><th>类别</th><th>套装 / 部件</th><th>已售数量</th><th>利润</th><th>利润率</th><th>明细</th></tr></thead><tbody>${statisticRows.map(row => `<tr><td>${row.type}</td><td class="label">${row.detail === 'suite' ? `<button class="bundle-link" data-suite-detail="${row.id}">${row.label}</button>` : `<button class="bundle-link" data-submarine-detail="${row.id}">${itemLabelMarkup(row.id, row.label)}</button>`}</td><td>${row.total.quantity}</td><td class="profit">${money(row.total.profit)}</td><td class="margin">${row.total.cost ? Math.round(row.total.profit / row.total.cost * 100) + '%' : '—'}</td><td><button class="btn secondary" data-submarine-stat-detail="${row.detail}:${row.id}">查看销售明细</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无潜水艇销售记录</td></tr>'}</tbody></table></div></section><div class="table-wrap"><table class="ledger"><thead><tr><th>套装简称</th><th>剩余套数</th><th>制作入库</th><th>整套出售</th><th>建议售价</th><th>${submarineTimeEnabled() ? '当前总成本' : '当前材料成本'}</th><th>利润</th><th>利润率</th><th>船体</th><th>船尾</th><th>船首</th><th>舰桥</th><th>操作</th></tr></thead><tbody>${suiteRows || '<tr><td colspan="13" class="empty">暂无潜水艇整套</td></tr>'}</tbody></table></div><details id="submarine-parts-details" class="material-category" style="margin-top:20px" ${state.submarinePartsOpen ? 'open' : ''}><summary>单部件制作与售卖<span>按等级展开</span></summary><div class="table-wrap"><table class="ledger"><thead><tr><th>潜水艇等级 / 部件</th><th>库存</th><th>制作</th><th>售卖</th><th>建议售价</th><th>${submarineTimeEnabled() ? '当前总成本' : '当前材料成本'}</th><th>利润</th><th>利润率</th><th>操作</th></tr></thead><tbody>${groups.map(group => { const expanded = state.submarineGroups[group]; return `<tr class="group-row"><td colspan="9"><button class="group-toggle" data-submarine-group="${group}"><span>${group}</span><b>${expanded ? '⌃' : '⌄'}</b></button></td></tr>${expanded ? rows.filter(row => row.group === group).map(row => { const part = submarineData.parts.find(item => item.id === row.partId), value = submarineStock(part), cost = submarineCostPreview([part]).total, price = submarinePrice(part), profit = price - cost; return `<tr class="detail"><td class="label"><button class="bundle-link" data-submarine-detail="${part.id}">${itemLabelMarkup(part.id, part.n)}</button></td><td><b>${value.q}</b></td><td><button class="op-btn craft" data-submarine-craft="${part.id}">制作入库</button><button class="op-btn undo" data-submarine-undo-craft="${part.id}" ${lastSubmarineOperation('part-craft', part.id) ? '' : 'disabled'}>撤销</button></td><td><button class="op-btn sale" data-submarine-sell="${part.id}" ${value.q ? '' : 'disabled'}>出售</button><button class="op-btn undo" data-submarine-undo-sale="${part.id}" ${lastSubmarineOperation('part-sale', part.id) ? '' : 'disabled'}>撤销</button></td><td class="price" data-submarine-price="${part.id}">${money(price)}</td><td>${cost == null ? '待补价' : money(cost)}</td><td class="profit">${cost == null ? '—' : money(profit)}</td><td class="margin">${cost > 0 ? Math.round(profit / cost * 100) + '%' : '—'}</td><td><button class="btn secondary" data-submarine-part-edit="${part.id}">编辑</button></td></tr>`; }).join('') : ''}`; }).join('')}</tbody></table></div></details>`;
+    if (submarineTimeEnabled()) root.querySelector('.header')?.insertAdjacentHTML('afterend', '<p class="note">当前总成本已计入已启用的制作和工房时间。确认出售时按成交时的成本锁定。</p>');
     // 利润统计只在“潜水艇售卖”父级页面展示，台账保持为纯操作区。
     root.querySelector('section.profit-summary')?.remove();
     root.querySelector('#submarine-parts-details').ontoggle = event => { state.submarinePartsOpen = event.currentTarget.open; };
@@ -7669,6 +7717,20 @@ window.addEventListener('load', async () => {
     timeCostSchemeDraft = { ...timeCostSettings.equipmentSchemes };
     timeCostGradeDraft = { combat: selectedEquipmentGrade('combat')?.id, gathering: selectedEquipmentGrade('gathering')?.id };
     renderTimeCostSchemeRows(); renderTimeFoodPrices();
+    form.querySelector('.time-cost-dialog-body').scrollTop = 0;
+    const macroToggle = form.querySelector('#time-cost-scrip-macro-toggle');
+    const macroPanel = form.querySelector('#time-cost-scrip-macro');
+    macroPanel.textContent = craftScripMacros.orange[44232].scripts.join('\n\n');
+    const setMacroExpanded = expanded => {
+      macroPanel.hidden = !expanded;
+      macroToggle.textContent = expanded ? '收起宏' : '查看宏';
+      macroToggle.setAttribute('aria-expanded', String(expanded));
+    };
+    setMacroExpanded(false);
+    macroToggle.onclick = () => {
+      setMacroExpanded(macroPanel.hidden);
+      if (!macroPanel.hidden) macroPanel.scrollIntoView({ block: 'nearest' });
+    };
     form.querySelectorAll('[data-time-section]').forEach(button => {
       const panel = form.querySelector(`#time-cost-${button.dataset.timeSection}-panel`);
       const expanded = button.dataset.timeSection === 'equipment';
@@ -7693,8 +7755,7 @@ window.addEventListener('load', async () => {
     if (!Number.isFinite(hourlyRate) || hourlyRate < 0) return alert('时薪必须为非负数。');
     if (!Number.isFinite(workshopSeconds) || workshopSeconds < 0 || (workshop && !(workshopSeconds > 0))) return alert('启用工房交纳时间时，请填写大于 0 的每部件秒数。');
     document.querySelectorAll('[data-time-scheme]').forEach(select => { const grade = timeCostGradeDraft[select.dataset.timeScheme]; if (grade) timeCostSchemeDraft[grade] = Number(select.value) === 2 ? 2 : 1; });
-    Object.entries(timeCostGradeDraft).forEach(([category, grade]) => setSelectedEquipmentGrade(category, grade));
-    Object.assign(timeCostSettings, {
+    const nextSettings = { ...timeCostSettings,
       enabled: document.querySelector('#time-cost-enabled').checked, hourlyRate, hourlyRateLocked: true,
       equipmentEnabled: document.querySelector('#time-cost-equipment-enabled').checked,
       submarineEnabled: document.querySelector('#time-cost-submarine-enabled').checked,
@@ -7704,10 +7765,14 @@ window.addEventListener('load', async () => {
       equipmentFinal: document.querySelector('#time-cost-equipment-final').checked,
       submarineIntermediate: document.querySelector('#time-cost-submarine-intermediate').checked,
       submarineWorkshop: workshop, submarineWorkshopSeconds: workshopSeconds
-    });
+    };
+    try { localStorage.setItem(timeCostStorageKey, JSON.stringify(nextSettings)); }
+    catch { alert('时间成本设置未保存，浏览器无法写入本地存储。'); return; }
+    Object.entries(timeCostGradeDraft).forEach(([category, grade]) => setSelectedEquipmentGrade(category, grade));
+    Object.assign(timeCostSettings, nextSettings);
     hourlyHasBeenSaved = true;
     invalidatePlans(); invalidateNpcMaterials();
-    save(); document.querySelector('#time-cost-dialog').close(); render();
+    document.querySelector('#time-cost-dialog').close(); render();
   };
   function openPriceTemplate() {
     const rows = ledgerRows(state.type);

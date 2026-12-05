@@ -126,6 +126,7 @@ const context = vm.createContext({
 });
 vm.runInContext(slice('  const saleTimeFoodIds', '  const unitCost = tableRow =>'), context);
 const catalog = vm.runInContext('Object.entries(equipmentMacros).map(([key, value]) => ({ key, seconds: value.seconds, scripts: value.scripts }))', context);
+catalog.push(vm.runInContext('({ key: "收藏用烤牛肉夹饼", ...craftScripMacros.orange[44232] })', context));
 for (const macro of catalog) {
   assert.ok(macro.scripts.length > 0, `${macro.key} 应有可查看的宏`);
   const waits = macro.scripts.flatMap(script => [...script.matchAll(/wait[.](\d+)/g)].map(match => Number(match[1])));

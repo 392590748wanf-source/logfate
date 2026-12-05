@@ -78,9 +78,68 @@ async function checkIngredientQuoteRetention() {
   const restored = vm.runInContext('readAuxiliaryMarketQuotes', context)(cacheKey);
   assert.equal(restored.get('2').price, 315);
   assert.equal(restored.get('2').status, 'error');
-  assert.match(context.watchCraftEffectivePrices(['2'])['2'].source, /沿用上次报价/);
+  assert.match(context.watchCraftEffectivePrices(['2'])['2'].source, /报价时间/);
 }
 checkIngredientQuoteRetention().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function checkScopeRefreshWithFullStorage() {
+  const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  const state = { watchRefreshing: false };
+  const watchSettings = watch.normalizeSettings({ items: { 100: {} } });
+  const writes = new Map(), scheduled = [], requests = [];
+  let storageFull = true, finishOldRequest;
+  const respond = payload => ({ ok: true, json: async () => payload });
+  const listings = price => respond({ itemID: 100, lastUploadTime: Date.now(), listings: [{ pricePerUnit: price, quantity: 1 }] });
+  const context = vm.createContext({
+    window: { MarketWatch: watch }, watchSettings, state, AbortController,
+    watchStorageKey: 'settings', watchSnapshotStorageKey: 'snapshots',
+    localStorage: { setItem(key, value) {
+      if (storageFull) throw new Error('QuotaExceededError');
+      writes.set(key, JSON.parse(value));
+    } },
+    save() { throw new Error('行情刷新不应重写账本'); },
+    renderWatch() {}, renderWatchMarketState() {}, updateWatchBadge() {}, showWatchToast() {},
+    watchMaterial: () => null,
+    setTimeout(fn, delay) { if (delay === 0) scheduled.push(fn); },
+    clearTimeout() {},
+    fetch(url, { signal }) {
+      const request = { path: decodeURIComponent(new URL(url).pathname), signal };
+      requests.push(request);
+      if (requests.length === 1) return new Promise(resolve => { finishOldRequest = resolve; });
+      return Promise.resolve(request.path.includes('/history/') ? respond({ itemID: 100, entries: [] }) : listings(123));
+    }
+  });
+  vm.runInContext(`
+    let watchSnapshots = { 100: { minimum: 777 } }, watchRefreshGeneration = 0;
+    const watchRefreshControllers = new Set(), pendingWatchIds = new Set();
+    const watchScopeKey = () => window.MarketWatch.scopeKey(watchSettings.marketScope);
+    const watchScopeLabel = () => window.MarketWatch.scopeLabel(watchSettings.marketScope, []);
+    ${section('  function changeWatchScope(', '  const watchCategoryName')}
+    ${section('  const watchSave =', '  const updateWatchBadge')}
+    ${section('  const watchPersistSnapshots =', '  const watchPeriodNames')}
+    ${section('  async function refreshWatchMarket(', '  const basicMaterialSearchResults')}
+    this.snapshot = () => watchSnapshots[100];
+  `, context);
+  const dcRefresh = context.changeWatchScope({ dataCenter: '陆行鸟' });
+  assert.equal(state.watchSettingsSaveError, true);
+  assert.equal(context.snapshot(), undefined, '切换时立即撤下上一范围的行情');
+  assert.equal(requests[0].path, '/api/v2/陆行鸟/100', '设置写入失败时也自动刷新大区');
+  context.changeWatchScope({ dataCenter: '陆行鸟', worldId: 1042 });
+  assert.equal(requests[0].signal.aborted, true);
+  finishOldRequest(listings(999));
+  await dcRefresh;
+  assert.equal(context.snapshot(), undefined, '忽略切换后返回的旧大区结果');
+  assert.equal(scheduled.length, 1);
+  await scheduled.shift()();
+  assert.deepEqual(requests.slice(1).map(request => request.path), ['/api/v2/1042/100', '/api/v2/history/1042/100']);
+  assert.equal(context.snapshot().minimum, 123, '无法写入时，新服务器行情仍在页面可用');
+  storageFull = false;
+  await context.changeWatchScope({ dataCenter: '莫古力' });
+  assert.equal(state.watchSettingsSaveError, false);
+  assert.equal(writes.get('settings').marketScope.dataCenter, '莫古力');
+  assert.equal(writes.get('snapshots').__scopeKey, 'dc:莫古力');
+}
+checkScopeRefreshWithFullStorage().catch(error => { console.error(error); process.exitCode = 1; });
 
 // Windows 中文输入法即使未送出 compositionend，也必须继续更新搜索结果。
 const inputHandler = source.match(/searchInput\.oninput = event => \{[^\n]+\};/)?.[0];

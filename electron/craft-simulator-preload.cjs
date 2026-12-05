@@ -1,7 +1,46 @@
 const { contextBridge } = require('electron');
 
-function cacheBestCraftMacros() {
+function configureBestCraft() {
   if (location.origin !== 'https://tnze.yyyy.games') return;
+
+  const setSolverDefaults = () => {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const manipulationLabel = /^(?:使用技能\s*[：:]\s*掌握|Enable\s+Manipulation|アクション有効\s*[：:]\s*マニピュレーション)$/i;
+    const inDesigner = () => location.hash.split('?')[0] === '#/designer';
+    let initialized = null;
+    let scanPending = false;
+    const selectManipulation = () => {
+      scanPending = false;
+      if (!initialized || !inDesigner()) return;
+      for (const label of app.querySelectorAll('label.el-checkbox')) {
+        const input = label.querySelector('input[type="checkbox"]');
+        if (!input || input.disabled || initialized.has(input)) continue;
+        const caption = label.querySelector('.el-checkbox__label')?.textContent.replace(/[\u2066-\u2069]/g, '').trim();
+        if (!manipulationLabel.test(caption || '')) continue;
+        // Let BestCraft update its own solver state, and respect subsequent edits.
+        initialized.add(input);
+        if (!input.checked) input.click();
+      }
+    };
+    const scheduleDefaults = () => {
+      if (!inDesigner()) {
+        initialized = null;
+        return;
+      }
+      initialized ??= new WeakSet();
+      if (scanPending) return;
+      scanPending = true;
+      // Vue finishes initializing the checkbox after it is inserted.
+      setTimeout(selectManipulation, 0);
+    };
+    new MutationObserver(scheduleDefaults).observe(app, { childList: true, subtree: true });
+    window.addEventListener('hashchange', scheduleDefaults);
+    scheduleDefaults();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setSolverDefaults, { once: true });
+  else setSolverDefaults();
+
   const storageKey = 'gilfate-bestcraft-solved-macros:v1';
   const limit = 256;
   const solverNames = ['dfs_solve', 'nq_solve', 'reflect_solve', 'raphael_solve'];
@@ -63,4 +102,4 @@ function cacheBestCraftMacros() {
   };
 }
 
-contextBridge.executeInMainWorld({ func: cacheBestCraftMacros });
+contextBridge.executeInMainWorld({ func: configureBestCraft });
