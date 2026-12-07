@@ -2,11 +2,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ff14Desktop', {
   isDesktop: true,
-  getInventorySyncStatus: () => ipcRenderer.invoke('account-items:status'),
-  setInventorySyncEnabled: enabled => ipcRenderer.invoke('account-items:set-enabled', enabled),
-  getLiveRetainers: () => ipcRenderer.invoke('account-items:retainers'),
-  getGameProfiles: () => ipcRenderer.invoke('account-items:profiles'),
-  readAccountInventory: (source, previous) => ipcRenderer.invoke('account-items:read', source, previous),
   exportBackup: backup => ipcRenderer.invoke('backup:export', backup),
   importBackup: () => ipcRenderer.invoke('backup:import'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),

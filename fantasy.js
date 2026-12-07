@@ -432,15 +432,6 @@ window.addEventListener('load', async () => {
   const marketReferencePrice = (material, quality = 'any') => !material?.marketExcluded
     && material?.marketQualityMethod === EQUIPMENT_QUALITY_MARKET_METHOD
     ? Number(material.marketReferenceQuotes?.[quality]?.price || 0) : 0;
-  const accountInventoryMarketSnapshot = itemId => {
-    const material = data.m.find(entry => Number(entry.uid) === itemId);
-    if (material?.marketExcluded) return { status: 'untradeable' };
-    const quote = material?.marketReferenceQuotes?.any;
-    if (marketReferencePrice(material) > 0 && quote.weightedPrice > 0 && quote.quotedAt && material.marketListings?.length) {
-      return { average: quote.weightedPrice, at: quote.quotedAt, listings: material.marketListings.slice(0, 3) };
-    }
-    return null;
-  };
   const equipmentQualityMarketPrice = (material, quality) => marketReferencePrice(material, quality);
   const marketQuoteQualityLabel = quality => ({ any: 'HQ／NQ 通用', hq: '仅 HQ', nq: '仅 NQ' })[quality] || '品质通用';
   const marketQuoteTime = (material, quality = 'any') => {
@@ -985,12 +976,12 @@ window.addEventListener('load', async () => {
   });
   const combatBlueprints = [
     ['防护职业', ['职业 38','职业 44','职业 98','职业 149'], [49271,49272,49273,49274,49275], [[49306,1],[49311,1],[49316,1],[49321,2]], { '职业 38':[49249,49270], '职业 44':[49251], '职业 98':[49259], '职业 149':[49264] }],
-    ['治疗职业', ['职业 53','职业 69','职业 99','职业 181'], [49296,49297,49298,49299,49300], [[49309,1],[49314,1],[49319,1],[49324,2]], { '职业 53':[49254], '职业 69':[49256], '职业 99':[49261], '职业 181':[49267] }],
+    ['治疗职业', ['职业 53','职业 69','职业 99','职业 181'], [49296,49297,49298,49299,49300], [[49309,1],[49314,1],[49319,1],[49324,2]], { '职业 53':[49254], '职业 69':[49257], '职业 99':[49261], '职业 181':[49267] }],
     ['制敌 DPS', ['职业 47','职业 180'], [49276,49277,49278,49279,49280], [[49307,1],[49312,1],[49317,1],[49322,2]], { '职业 47':[49252], '职业 180':[49266] }],
     ['强袭 DPS', ['职业 41','职业 111'], [49281,49282,49283,49284,49285], [[49307,1],[49312,1],[49317,1],[49322,2]], { '职业 41':[49250], '职业 111':[49262] }],
     ['游击 DPS', ['职业 93','职业 196'], [49291,49292,49293,49294,49295], [[49308,1],[49313,1],[49318,1],[49323,2]], { '职业 93':[49258], '职业 196':[49268] }],
     ['远敏 DPS', ['职业 50','职业 96','职业 150'], [49286,49287,49288,49289,49290], [[49308,1],[49313,1],[49318,1],[49323,2]], { '职业 50':[49253], '职业 96':[49260], '职业 150':[49265] }],
-    ['法系 DPS', ['职业 55','职业 29','职业 112','职业 197'], [49301,49302,49303,49304,49305], [[49310,1],[49315,1],[49320,1],[49325,2]], { '职业 55':[49255], '职业 29':[49257], '职业 112':[49263], '职业 197':[49269] }]
+    ['法系 DPS', ['职业 55','职业 29','职业 112','职业 197'], [49301,49302,49303,49304,49305], [[49310,1],[49315,1],[49320,1],[49325,2]], { '职业 55':[49255], '职业 29':[49256], '职业 112':[49263], '职业 197':[49269] }]
   ];
   const gatheringBlueprints = [
     ['大地使者', ['职业 17','职业 18','职业 19'], [47189,47190,47191,47192,47193], [[47198,1],[47199,1],[47200,1],[47201,2]], { '职业 17':[47171,47182], '职业 18':[47172,47183], '职业 19':[47173] }],
@@ -2350,7 +2341,6 @@ window.addEventListener('load', async () => {
           <button id="submarine-toggle" aria-expanded="false">潜水艇售卖 <span class="nav-caret">⌄</span></button>
           <button data-page="leve">理符售卖</button>
           <button data-page="trade">交易市场</button>
-          <button data-page="account-items">账号道具数量</button>
           <button data-page="watch">价格监控<span class="watch-nav-count" hidden></span></button>
           <button id="guide-toggle" aria-expanded="false">材料指导价 <span class="nav-caret">⌄</span></button>
         </nav>
@@ -2368,7 +2358,6 @@ window.addEventListener('load', async () => {
       <section id="submarine" class="view"></section>
       <section id="leve" class="view"></section>
       <section id="trade" class="view"></section>
-      <section id="account-items" class="view"></section>
       <section id="watch" class="view"></section>
       <section id="guide" class="view"></section>
       </main>
@@ -2405,8 +2394,6 @@ window.addEventListener('load', async () => {
     <dialog id="price-template-dialog"><form id="price-template-form" class="modal price-form"><h2 id="price-template-title">统一调整套装价格</h2><div class="sub">保存后会同步更新当前装备类型的所有职业组；之后仍可点击单行套装价进行单独覆盖。</div><label id="price-total-label">套装总价<input id="price-template-total" type="number" min="0" step="1"></label><label>防具价格<input id="price-template-armor" type="number" min="0" step="1"></label><label>首饰价格<input id="price-template-accessory" type="number" min="0" step="1"></label><label id="price-weapon-label">武器价格<input id="price-template-weapon" type="number" min="0" step="1"></label><div class="modal-actions"><button type="button" class="btn secondary" data-close="price-template-dialog">取消</button><button class="btn">保存统一价格</button></div></form></dialog>
     <dialog id="single-price-dialog"><form id="single-price-form" class="modal"><h2 id="single-price-title">调整套装价格</h2><label>套装价<input id="single-price-value" type="number" min="0" step="1"></label><div class="modal-actions"><button type="button" class="btn secondary" data-close="single-price-dialog">取消</button><button class="btn">保存</button></div></form></dialog>
     <dialog id="sales-history-dialog"><div class="modal price-form"><div class="header"><div><h2 id="sales-history-title">销售记录</h2><div class="sub">仅显示当前装备类型的逐笔装备成交。</div></div><button class="btn secondary" data-close="sales-history-dialog">关闭</button></div><div id="sales-history-content"></div></div></dialog>
-    <dialog id="equipment-stock-settings"><form class="modal equipment-stock-form"><div class="header"><h2>游戏库存设置</h2><button type="button" class="btn secondary" data-close="equipment-stock-settings">关闭</button></div><div data-stock-settings-fields></div><p class="status" data-stock-settings-error role="alert" hidden></p><div class="modal-actions"><button class="btn" type="submit">保存设置</button></div></form></dialog>
-    <dialog id="equipment-stock-details"><div class="modal"><div class="header"><h2 data-stock-detail-title>游戏库存</h2><button type="button" class="btn secondary" data-close="equipment-stock-details">关闭</button></div><div data-stock-detail-content></div></div></dialog>
     <dialog id="overview-sales-dialog"><div class="modal price-form"><div class="header"><div><h2 id="overview-sales-title">销售明细</h2><div class="sub">已完成装备销售的实际成交记录。</div></div><button class="btn secondary" data-close="overview-sales-dialog">关闭</button></div><div id="overview-sales-content"></div></div></dialog>
     <dialog id="auto-sale-dialog"><form id="auto-sale-form" class="modal"><h2>确认装备出售</h2><div id="auto-sale-summary" class="card" style="box-shadow:none;background:#f3f8f9"></div><label>实际成交单价<input id="auto-sale-price" type="number" min="0" step="any" required></label><div class="modal-actions"><button type="button" class="btn secondary" data-close="auto-sale-dialog">取消</button><button class="btn">确认售卖</button></div></form></dialog>
     <dialog id="bundle-detail-dialog"><div class="detail-modal"><div class="header"><div><div id="bundle-detail-meta" class="meta"></div><h2 id="bundle-detail-title">装备详情</h2><div class="sub">成品仅作为清单显示；成本仅统计递归展开后的基础制作素材。</div></div><button class="btn secondary" data-close="bundle-detail-dialog">关闭</button></div><div id="bundle-detail-content"></div></div></dialog>
@@ -4891,124 +4878,9 @@ window.addEventListener('load', async () => {
     document.querySelector('#sales-history-content').innerHTML = `<div class="table-wrap history-table"><table class="ledger"><thead><tr><th>日期</th><th>职业 / 分项</th><th>数量</th><th>成交额</th><th>销售成本</th><th>利润</th></tr></thead><tbody>${rows.map(entry => `<tr><td>${entry.date}</td><td class="label">${entry.item}</td><td>${entry.q}</td><td>${money(entry.amount)}</td><td>${money(entry.cost)}</td><td class="profit">${money(entry.profit)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无销售记录</td></tr>'}</tbody></table></div>`;
     document.querySelector('#sales-history-dialog').showModal();
   }
-  const equipmentStock = startupDesktopBridge?.getInventorySyncStatus ? window.AccountItems : null;
-  let stopEquipmentStock, equipmentStockRows = new Map(), stockDetailId, stockDetailMarkup, updateStockRoleChoices;
-  const equipmentStockNumber = value => moneyFormatter.format(value);
-  const stockRoleLabel = role => [role.world, role.character].filter(Boolean).join(' · ');
-  const equipmentStockConfigured = settings => settings.roleIds.length && settings.sources.length &&
-    (!settings.sources.includes('company') || settings.companyRoleId);
-  const equipmentStockLabel = result => result.complete ? `${equipmentStockNumber(result.sets)} 套`
-    : result.hasData ? `${result.sets ? equipmentStockNumber(result.sets) + ' 套 · ' : ''}部分待同步` : '待同步';
-  function renderEquipmentStockDetail(result) {
-    const number = equipmentStockNumber;
-    const roleMarkup = ({ role, sources, sets, parts, complete }) => {
-      const status = sources.length ? equipmentStockLabel({sets,complete,hasData:sources.some(source=>source.at || source.complete)}) : '—';
-      const sourceMarkup = sources.map(({key,at,live,complete})=>{
-        const date = at ? new Date(at).toLocaleString('zh-CN') : '';
-        const label = live ? '游戏内' : date ? `上次同步 ${date}` : '待同步';
-        return `<li>${equipmentStock.stockSources[key]} · ${label}${at && !complete ? ' · 部分待同步' : ''}</li>`;
-      }).join('');
-      const items = parts.map(({ name,required,available })=>{
-        const missing = Math.max(0,required*(sets+1)-available);
-        return `<tr><td class="label">${escapeTradeHtml(name)}</td><td>${number(required)}</td><td>${number(available)}</td><td>${!sources.length || !missing ? '—' : complete ? number(missing) : '待核对'}</td></tr>`;
-      }).join('');
-      return `<section class="equipment-stock-role"><h3>${escapeTradeHtml(stockRoleLabel(role))}<span>${status}</span></h3>${sourceMarkup ? `<ul class="sub">${sourceMarkup}</ul>` : '<p class="sub">未为此角色选存放位置</p>'}<div class="table-wrap history-table"><table class="ledger"><thead><tr><th>装备</th><th>每套需要</th><th>已同步 HQ</th><th>凑下一套还缺</th></tr></thead><tbody>${items}</tbody></table></div></section>`;
-    };
-    const content = document.querySelector('[data-stock-detail-content]');
-    const markup = result ? result.roles.map(roleMarkup).join('') : '<p class="sub">请先在游戏库存设置中选择角色和存放位置。</p>';
-    if (stockDetailMarkup !== markup) {
-      content.innerHTML = markup;
-      stockDetailMarkup = markup;
-    }
-  }
-  function updateEquipmentStock() {
-    const view = equipmentStock.getEquipmentStock();
-    const {settings,characters,error} = view;
-    if (document.querySelector('#equipment-stock-settings').open) updateStockRoleChoices?.(view);
-    const configured = equipmentStockConfigured(settings);
-    const results = new Map();
-    for (const button of document.querySelectorAll('#equipment [data-equipment-stock-row]')) {
-      const result = configured ? equipmentStock.equipmentStockTotals(equipmentStockRows.get(button.dataset.equipmentStockRow).components,characters) : null;
-      results.set(button.dataset.equipmentStockRow,result);
-      const label = error ? '待同步' : result ? equipmentStockLabel(result) : '未配置';
-      if (button.textContent !== label) button.textContent = label;
-      button.classList.toggle('sub', !result?.complete);
-    }
-    if (document.querySelector('#equipment-stock-details').open) renderEquipmentStockDetail(results.get(stockDetailId));
-  }
-  function openEquipmentStockSettings() {
-    const dialog = document.querySelector('#equipment-stock-settings');
-    const form = dialog.querySelector('form');
-    const view = equipmentStock.getEquipmentStock();
-    const {settings,error} = view;
-    const message = form.querySelector('[data-stock-settings-error]');
-    message.textContent = error || '';
-    message.hidden = !error;
-    form.querySelector('[data-stock-settings-fields]').innerHTML = `<fieldset><legend>核对角色</legend><div class="equipment-stock-options" data-stock-role-choices></div></fieldset>
-      <fieldset><legend>存放位置</legend><div class="equipment-stock-options">${Object.entries(equipmentStock.stockSources).map(([key,label])=>
-      `<label><input type="checkbox" name="source" value="${key}"${settings.sources.includes(key) ? ' checked' : ''}>${label}</label>`).join('')}</div></fieldset>
-      <label data-stock-company-label>部队箱计入角色<select name="companyRole"></select></label>`;
-    const companyRole = form.elements.companyRole;
-    let roles = [], roleChoicesKey;
-    const updateCompanyOptions = (preferred = companyRole.value) => {
-      const selections = new FormData(form);
-      const companyEnabled = selections.getAll('source').includes('company');
-      const selected = selections.getAll('role');
-      companyRole.replaceChildren(new Option('选择一个角色', ''), ...roles.filter(role=>selected.includes(role.id)).map(role=>new Option(stockRoleLabel(role), role.id)));
-      companyRole.value = selected.includes(preferred) ? preferred : '';
-      companyRole.disabled = !companyEnabled;
-      companyRole.required = companyEnabled;
-      form.querySelector('[data-stock-company-label]').hidden = !companyEnabled;
-    };
-    updateStockRoleChoices = ({roles:nextRoles,currentRoleId}) => {
-      const choicesKey = JSON.stringify([nextRoles,currentRoleId]);
-      if (choicesKey === roleChoicesKey) return;
-      const firstRender = roleChoicesKey === undefined;
-      const selected = firstRender ? settings.roleIds : new FormData(form).getAll('role');
-      roleChoicesKey = choicesKey;
-      roles = nextRoles;
-      form.querySelector('[data-stock-role-choices]').innerHTML = roles.map(role=>
-        `<label><input type="checkbox" name="role" value="${escapeTradeHtml(role.id)}"${selected.includes(role.id) ? ' checked' : ''}>${escapeTradeHtml(stockRoleLabel(role))}${role.id===currentRoleId ? ' · 当前登录' : ''}</label>`
-      ).join('') || '<p class="sub">登录游戏后可选择当前角色，也可在「账号道具数量」添加其他角色。</p>';
-      updateCompanyOptions(firstRender ? settings.companyRoleId : companyRole.value);
-    };
-    updateStockRoleChoices(view);
-    form.onchange = event => {
-      if (event.target.name !== 'companyRole') updateCompanyOptions();
-    };
-    const saveButton = form.querySelector('[type="submit"]');
-    saveButton.disabled = Boolean(error);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const values = new FormData(form);
-      const roleIds = values.getAll('role'), sources = values.getAll('source');
-      if (roleIds.length && !sources.length) {
-        message.textContent = '请至少选择一个存放位置。';
-        message.hidden = false;
-        return;
-      }
-      saveButton.disabled = true;
-      try {
-        await equipmentStock.saveEquipmentStock({roleIds,sources,companyRoleId:values.get('companyRole')});
-        dialog.close();
-      } catch (error) {
-        message.textContent = error.message;
-        message.hidden = false;
-      } finally { saveButton.disabled = false; }
-    };
-    dialog.showModal();
-  }
   function renderEquipment() {
     const root = document.querySelector('#equipment');
-    const showGameStock = equipmentStock?.isSyncEnabled();
-    if (!showGameStock && stopEquipmentStock) {
-      stopEquipmentStock();
-      stopEquipmentStock = null;
-      equipmentStockRows.clear();
-    }
     if (!state.type) {
-      stopEquipmentStock?.();
-      stopEquipmentStock = null;
       root.innerHTML = `<div class="header"><div><div class="meta">装备售卖 · 7.5</div><h1>装备销售利润统计</h1></div></div><div class="equipment-summaries">${equipmentProfitSummary('combat')}${equipmentProfitSummary('gathering')}</div>`;
       root.querySelectorAll('[data-equipment-summary-tier]').forEach(select => select.onchange = event => {
         const category = event.currentTarget.dataset.equipmentSummaryTier;
@@ -5028,14 +4900,12 @@ window.addEventListener('load', async () => {
     const gradeCategory = equipmentCategoryFor(state.type);
     const gradeOptions = availableEquipmentGrades(gradeCategory);
     const tier = gradeOptions.find(option => option.id === state.type)?.label || (combat ? '770 HQ' : '750 HQ');
-    const stockColumnCount = showGameStock ? 9 : 8;
-    const gameStockButton = item => `<button type="button" class="bundle-link equipment-stock-link" data-equipment-stock-row="${escapeTradeHtml(item.id)}">未配置</button>`;
     const actionMarkup = (item, kind) => kind === 'craft'
       ? `<div class="op-actions"><button class="op-btn craft" data-action="craft-plus" data-row="${item.id}">制作入库 +1</button><button class="op-btn undo" data-action="craft-minus" data-row="${item.id}" ${automaticLogs('craft', item.id).length ? '' : 'disabled'}>撤销</button></div>`
       : `<div class="op-actions"><button class="op-btn sale" data-action="sale-plus" data-row="${item.id}" ${inventory(item) ? '' : 'disabled'}>售卖 +1</button><button class="op-btn undo" data-action="sale-minus" data-row="${item.id}" ${automaticLogs('sale', item.id).length ? '' : 'disabled'}>撤销</button></div>`;
     const toolLabel = combat ? '武器' : '工具';
-    root.innerHTML = `<div class="header"><div><div class="meta">装备售卖 &gt; ${combat ? '战职装备' : '生产采集装备'} &gt; 7.5</div><h1>${combat ? '战职装备售卖台账' : '生产采集装备售卖台账'}</h1><div class="sub">7.5 · ${tier} · 点击职业组可展开；防具、首饰和${toolLabel}默认收起。</div></div><div class="equipment-page-actions"><label class="equipment-grade-picker"><span>装备品级</span><select id="equipment-tier">${gradeOptions.map(option => `<option value="${option.id}" ${option.id === state.type ? 'selected' : ''}>${option.label}</option>`).join('')}</select></label><button id="back" class="btn secondary">← 返回装备售卖</button> <button id="open-history" class="btn secondary">销售记录</button> <button id="open-template" class="btn secondary">统一调整套装价格</button> <button id="open-custom" class="btn">自定义成交价</button>${showGameStock ? '<button id="open-equipment-stock-settings" class="btn secondary">游戏库存设置</button>' : ''}</div></div><div class="table-wrap"><table class="ledger"><thead><tr><th>职业 / 分项</th><th>库存数量</th>${showGameStock ? '<th>游戏库存</th>' : ''}<th>制作</th><th>售卖</th><th>成本价</th><th>套装价</th><th>利润</th><th>利润比</th></tr></thead><tbody>${rows.map(item => {
-      if (item.header) return `<tr class="group-row"><td colspan="${stockColumnCount}"><button class="group-toggle" data-group="${item.header}">${iconMarkup(groupIconPaths[item.header], item.header, 'role')}<span>${item.header}</span><b>${state.equipmentGroups[item.header] ? '⌃' : '⌄'}</b></button></td></tr>`;
+    root.innerHTML = `<div class="header"><div><div class="meta">装备售卖 &gt; ${combat ? '战职装备' : '生产采集装备'} &gt; 7.5</div><h1>${combat ? '战职装备售卖台账' : '生产采集装备售卖台账'}</h1><div class="sub">7.5 · ${tier} · 点击职业组可展开；防具、首饰和${toolLabel}默认收起。</div></div><div class="equipment-page-actions"><label class="equipment-grade-picker"><span>装备品级</span><select id="equipment-tier">${gradeOptions.map(option => `<option value="${option.id}" ${option.id === state.type ? 'selected' : ''}>${option.label}</option>`).join('')}</select></label><button id="back" class="btn secondary">← 返回装备售卖</button> <button id="open-history" class="btn secondary">销售记录</button> <button id="open-template" class="btn secondary">统一调整套装价格</button> <button id="open-custom" class="btn">自定义成交价</button></div></div><div class="table-wrap"><table class="ledger"><thead><tr><th>职业 / 分项</th><th>库存数量</th><th>制作</th><th>售卖</th><th>成本价</th><th>套装价</th><th>利润</th><th>利润比</th></tr></thead><tbody>${rows.map(item => {
+      if (item.header) return `<tr class="group-row"><td colspan="8"><button class="group-toggle" data-group="${item.header}">${iconMarkup(groupIconPaths[item.header], item.header, 'role')}<span>${item.header}</span><b>${state.equipmentGroups[item.header] ? '⌃' : '⌄'}</b></button></td></tr>`;
       if (!state.equipmentGroups[item.group]) return '';
       const partsKey = item.group + '-parts';
       if ((item.pricePart === 'armor' || item.pricePart === 'accessory') && !state.equipmentSections[partsKey]) return '';
@@ -5043,11 +4913,13 @@ window.addEventListener('load', async () => {
       const icon = item.job ? iconMarkup(jobIconPaths[item.job], item.label) : iconMarkup(groupIconPaths[item.group], item.label, 'role');
       const tool = item.tool;
       const toolKey = item.id + '-tool';
+      const toolInventory = tool ? inventory(tool) : 0;
+      const weaponStock = combat && tool ? `<span class="equipment-weapon-stock">武器库存 <b>${moneyFormatter.format(toolInventory)}</b></span>` : '';
       const toolCost = tool ? unitCost(tool) : null;
-      const toolMarkup = tool && state.equipmentSections[toolKey] ? `<tr class="tool-strip"><td colspan="${showGameStock ? 2 : stockColumnCount}"><div class="tool-chip"><button class="bundle-link" data-detail="${tool.id}">${iconMarkup(jobIconPaths[item.job], tool.label)}${tool.label}</button><span class="meta">成本 ${toolCost == null ? '待补价' : money(toolCost)} · 售价 ${money(priceFor(tool))} · 库存 ${inventory(tool)}</span>${showGameStock ? `</div></td><td class="equipment-stock-cell">${gameStockButton(tool)}</td><td colspan="6"><div class="tool-chip">` : ''}${actionMarkup(tool, 'craft')}${actionMarkup(tool, 'sale')}</div></td></tr>` : '';
+      const toolMarkup = tool && state.equipmentSections[toolKey] ? `<tr class="tool-strip"><td colspan="8"><div class="tool-chip"><button class="bundle-link" data-detail="${tool.id}">${iconMarkup(jobIconPaths[item.job], tool.label)}${tool.label}</button><span class="meta">成本 ${toolCost == null ? '待补价' : money(toolCost)} · 售价 ${money(priceFor(tool))} · 库存 ${moneyFormatter.format(toolInventory)}</span>${actionMarkup(tool, 'craft')}${actionMarkup(tool, 'sale')}</div></td></tr>` : '';
       const partsToggle = item.pricePart === 'gear' ? `<button class="section-toggle" data-section="${partsKey}">${state.equipmentSections[partsKey] ? '收起防具 / 首饰' : '展开防具 / 首饰'}</button>` : '';
       const toolToggle = tool ? `<button class="section-toggle" data-section="${toolKey}">${state.equipmentSections[toolKey] ? '收起' + toolLabel : '展开' + toolLabel}</button>` : '';
-      return `<tr class="${item.indent ? 'detail' : ''}"><td class="label"><button class="bundle-link" data-detail="${item.id}">${icon}${item.label}</button>${partsToggle}${toolToggle}</td><td><b>${inventoryCount}</b></td>${showGameStock ? `<td class="equipment-stock-cell">${gameStockButton(item)}</td>` : ''}<td>${actionMarkup(item, 'craft')}</td><td>${actionMarkup(item, 'sale')}</td><td>${cost == null ? '待补价' : money(cost)}</td><td class="price" data-price="${item.id}">${money(price)}</td><td class="profit">${profit == null ? '—' : money(profit)}</td><td class="margin">${cost ? Math.round(profit / cost * 100) + '%' : '—'}</td></tr>${toolMarkup}`;
+      return `<tr class="${item.indent ? 'detail' : ''}"><td class="label"><button class="bundle-link" data-detail="${item.id}">${icon}${item.label}</button>${weaponStock}${partsToggle}${toolToggle}</td><td><b>${inventoryCount}</b></td><td>${actionMarkup(item, 'craft')}</td><td>${actionMarkup(item, 'sale')}</td><td>${cost == null ? '待补价' : money(cost)}</td><td class="price" data-price="${item.id}">${money(price)}</td><td class="profit">${profit == null ? '—' : money(profit)}</td><td class="margin">${cost ? Math.round(profit / cost * 100) + '%' : '—'}</td></tr>${toolMarkup}`;
     }).join('')}</tbody></table></div><div class="note">制作与售卖数量不显示；库存数量自动按“制作 − 售卖”计算。售卖 + 按当前套装价自动入账。</div>`;
     root.querySelector('#back').onclick = () => { state.type = null; state.expanded = true; render(); };
     root.querySelector('#equipment-tier').onchange = event => { setSelectedEquipmentGrade(gradeCategory, event.currentTarget.value); render(); };
@@ -5057,21 +4929,6 @@ window.addEventListener('load', async () => {
     root.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { state.equipmentGroups[button.dataset.group] = !state.equipmentGroups[button.dataset.group]; renderEquipment(); });
     root.querySelectorAll('[data-section]').forEach(button => button.onclick = () => { state.equipmentSections[button.dataset.section] = !state.equipmentSections[button.dataset.section]; renderEquipment(); });
     const allRows = ledgerRows(state.type);
-    if (showGameStock) {
-      equipmentStockRows = new Map(allRows.map(row=>[row.id,row]));
-      root.querySelector('#open-equipment-stock-settings').onclick = openEquipmentStockSettings;
-      root.querySelectorAll('[data-equipment-stock-row]').forEach(button => button.onclick = () => {
-        if (!equipmentStockConfigured(equipmentStock.getEquipmentStock().settings)) return openEquipmentStockSettings();
-        stockDetailId = button.dataset.equipmentStockRow;
-        const dialog = document.querySelector('#equipment-stock-details');
-        const row = equipmentStockRows.get(stockDetailId);
-        dialog.querySelector('[data-stock-detail-title]').textContent = `${row.group} · ${row.label}游戏库存`;
-        dialog.showModal();
-        updateEquipmentStock();
-      });
-      updateEquipmentStock();
-      stopEquipmentStock ||= equipmentStock.watchEquipmentStock(updateEquipmentStock);
-    }
     root.querySelectorAll('[data-action]').forEach(button => button.onclick = () => changeBundle(button.dataset.action, allRows.find(item => item.id === button.dataset.row)));
     root.querySelectorAll('[data-price]').forEach(cell => cell.onclick = () => editPrice(allRows.find(item => item.id === cell.dataset.price)));
     root.querySelectorAll('[data-detail]').forEach(button => button.onclick = () => openBundleDetail(allRows.find(item => item.id === button.dataset.detail)));
@@ -8802,10 +8659,6 @@ window.addEventListener('load', async () => {
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hideTradeContextMenu(); });
   function render() {
     if (clientPreview) sessionStorage.setItem(previewPageKey, state.page);
-    if (state.page !== 'equipment' && stopEquipmentStock) {
-      stopEquipmentStock();
-      stopEquipmentStock = null;
-    }
     if (pageHelp && pageHelp.page !== state.page) clearPageHelp(pageHelp.page);
     document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === state.page));
     document.querySelectorAll('.app-primary-nav button[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === state.page));
@@ -8833,19 +8686,10 @@ window.addEventListener('load', async () => {
     else if (state.page === 'submarine') renderSubmarine();
     else if (state.page === 'leve') renderLeve();
     else if (state.page === 'trade') renderTrade();
-    else if (state.page === 'account-items') window.AccountItems.open(document.getElementById('account-items'), { marketSnapshot: accountInventoryMarketSnapshot });
     else if (state.page === 'watch') renderWatch();
     else if (state.page === 'guide') renderGuide();
     updateWatchBadge();
   }
-  equipmentStock?.onSyncChange(enabled=>{
-    if (!enabled) {
-      document.querySelector('#equipment-stock-settings').close();
-      document.querySelector('#equipment-stock-details').close();
-      updateStockRoleChoices = null;
-    }
-    if (state.page==='equipment') renderEquipment();
-  });
   const migratedInventories = migrateLegacyInventories();
   const migratedBasePurchases = normalizeEquipmentBasePurchaseQuality();
   if (migratedInventories || migratedBasePurchases) { if (migratedBasePurchases) refreshNpcRecommendations(); save(); }

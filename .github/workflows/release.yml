@@ -13,6 +13,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 11.19.0
@@ -29,6 +31,8 @@ jobs:
         run: |
           $version = node -p "require('./package.json').version"
           if ("v$version" -ne "${{ github.ref_name }}") { throw "标签 ${{ github.ref_name }} 必须与 package.json 的 v$version 一致。" }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw '只能从公开主分支发布。' }
       - name: 清理旧版客户端构建产物
         shell: pwsh
         run: |
@@ -37,6 +41,12 @@ jobs:
             Remove-Item -Force
       - name: 构建 Windows 安装包
         run: pnpm run dist:win
+
+      - name: 核对公开网页和安装包
+        run: |
+          pnpm run web:build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/check-public-release.cjs windows release
 
       - name: 上传完整 GitHub Release
         uses: softprops/action-gh-release@v2

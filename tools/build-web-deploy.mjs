@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { inspectDirectory } from "./check-public-release.cjs";
 
 const root = resolve(import.meta.dirname, "..");
 const output = join(root, "dist-web");
@@ -75,6 +76,7 @@ async function main() {
     throw new Error(`Cloudflare Pages files must be at most 25 MiB: ${largeFiles.join(", ")}`);
   }
 
+  inspectDirectory(output);
   console.log(`Built web deployment files in ${basename(output)}.`);
 }
 
