@@ -116,13 +116,16 @@
   }
 
   const matchesQuality = (row, quality) => quality === 'all' || Boolean(row?.hq) === (quality === 'hq');
-  function summarizeListings(listings, quality = 'all', maxUnits = 999) {
+  function summarizeListings(listings, quality = 'all', maxUnits = 999, useChinaFiftyListingRule = false) {
     const valid = (Array.isArray(listings) ? listings : [])
-      .filter(row => matchesQuality(row, quality) && Number(row.pricePerUnit) > 0 && Number(row.quantity) > 0)
+      .filter(row => row && matchesQuality(row, quality) && Number.isFinite(Number(row.pricePerUnit)) && Number(row.pricePerUnit) > 0
+        && Number.isFinite(Number(row.quantity)) && Number(row.quantity) > 0)
       .sort((left, right) => Number(left.pricePerUnit) - Number(right.pricePerUnit));
     if (!valid.length) return { minimum: null, average: null, sampleUnits: 0, listings: [] };
+    const firstFifty = useChinaFiftyListingRule && valid.length > 50 ? valid.slice(0, 50) : null;
+    const sample = firstFifty && firstFifty.reduce((sum, row) => sum + Number(row.quantity), 0) < maxUnits ? firstFifty : valid;
     let remaining = maxUnits, total = 0, sampleUnits = 0;
-    for (const row of valid) {
+    for (const row of sample) {
       if (!remaining) break;
       const units = Math.min(remaining, Number(row.quantity));
       total += Number(row.pricePerUnit) * units;

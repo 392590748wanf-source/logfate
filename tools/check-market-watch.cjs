@@ -225,6 +225,10 @@ assert.equal(watch.summarizeListings([{ pricePerUnit: 100, quantity: 2, worldID:
 assert.equal(watch.summarizeListings(listings, 'nq').minimum, 110);
 assert.equal(watch.summarizeListings(listings, 'hq', 4).average, 110);
 assert.equal(watch.summarizeListings([], 'all').minimum, null);
+const sparseChinaListings = [...Array.from({ length: 50 }, () => ({ pricePerUnit: 20, quantity: 1 })), { pricePerUnit: 100, quantity: 999 }];
+assert.equal(watch.summarizeListings(sparseChinaListings, 'all', 999, true).average, 20);
+assert.equal(watch.summarizeListings(sparseChinaListings, 'all', 999, true).sampleUnits, 50);
+assert.equal(watch.summarizeListings(sparseChinaListings).sampleUnits, 999);
 
 const base = { below: 80, above: 120, alertState: 'inside' };
 assert.deepEqual(watch.alertTransition(base, 80), { state: 'inside', alert: null }, '边界不提醒');

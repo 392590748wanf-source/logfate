@@ -2,11 +2,17 @@ const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, screen, shell } = 
 const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { createHash, randomUUID } = require('node:crypto');
 const { createReadStream } = require('node:fs');
 const { selectionToCrop } = require('./capture-geometry.cjs');
 
 const APP_ICON = path.join(__dirname, '..', 'build', 'icon.ico');
+const MAIN_PAGE = path.join(__dirname, '..', 'index.html');
+const clientPreview = !app.isPackaged && process.env?.GILFATE_CLIENT_PREVIEW === '1';
+const previewQuery = clientPreview ? { preview: '1' } : {};
+const mainPageUrl = pathToFileURL(MAIN_PAGE);
+if (clientPreview) mainPageUrl.searchParams.set('preview', '1');
 const BACKUP_FORMAT = 'ff14-fantasy-backup';
 const BACKUP_VERSION = 1;
 const DATA_SCHEMA = 1;
@@ -38,6 +44,7 @@ const BACKUP_KEYS = new Set([
   'ff14-godstone-purchase-presets',
   'ff14-craft-scrip-manual-exchanges',
   'ff14-trade-inventory',
+  'ff14-account-item-counts-v1',
   'ff14-trade-warehouses',
   'ff14-trade-source-cache',
   'ff14-garland-venture-core-cache',
@@ -219,7 +226,7 @@ const createWindow = () => {
     minWidth: 1080,
     minHeight: 700,
     show: false,
-    title: `GilFate · v${app.getVersion()}`,
+    title: clientPreview ? 'GilFate · 实时预览' : `GilFate · v${app.getVersion()}`,
     icon: APP_ICON,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -231,7 +238,8 @@ const createWindow = () => {
   });
 
   mainWindow.removeMenu();
-  mainWindow.loadFile(path.join(__dirname, '..', 'index.html'));
+  if (clientPreview) mainWindow.on('page-title-updated', event => event.preventDefault());
+  mainWindow.loadFile(MAIN_PAGE, { query: previewQuery });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.once('closed', () => {
     mainWindow = null;
@@ -248,6 +256,21 @@ const createWindow = () => {
     }
   });
 };
+
+let gameInventory;
+const inventoryService = () => gameInventory ||= require('./game-inventory-service.cjs').createInventoryService(
+  () => path.join(app.getPath('userData'), 'game-inventory-sync.json'), () => app.getPath('documents'));
+function isInventoryWindow(event) {
+  return mainWindow && event.sender === mainWindow.webContents &&
+    event.senderFrame === mainWindow.webContents.mainFrame && event.senderFrame?.url === mainPageUrl.href;
+}
+for (const [channel, method] of Object.entries({ status: 'status', 'set-enabled': 'setEnabled',
+  profiles: 'profiles', retainers: 'retainers', read: 'index' })) {
+  ipcMain.handle('account-items:' + channel, (event, ...args) => {
+    if (!isInventoryWindow(event)) throw Error('仅主窗口可以访问游戏库存设置和库存数据。');
+    return inventoryService()[method](...args);
+  });
+}
 
 ipcMain.handle('craft-simulator:open', async (event, recipeId) => {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <base href="../">
+  <title>GilFate · 账号道具数量实时预览</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main id="account-items" style="padding: 24px"></main>
+  <script src="market-watch.js"></script>
+  <script src="account-items.js"></script>
+  <script src="tools/.cache/inventory-preview-retainers.js"></script>
+  <script>AccountItems.open(document.getElementById('account-items'), {retainerNames: window.inventoryPreviewRetainers});</script>
+</body>
+</html>
